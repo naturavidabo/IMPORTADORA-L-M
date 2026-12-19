@@ -1,5 +1,5 @@
 const OWN='lm-importadora-';
-const CACHE=OWN+'v1.6.1';
+const CACHE=OWN+'v1.6.2';
 const BASE='/IMPORTADORA-L-M/';
 const CORE=[
   BASE,
@@ -7,16 +7,16 @@ const CORE=[
   BASE+'styles.css',
   BASE+'styles-extra.css',
   BASE+'network.css',
-  BASE+'auth-fix.css?v=1.6.1',
+  BASE+'auth-fix.css?v=1.6.2',
   BASE+'theme-v14.css',
   BASE+'theme-v141.css',
   BASE+'theme-v141b.css',
   BASE+'theme-v15.css',
-  BASE+'app.js?v=1.6.1',
+  BASE+'app.js?v=1.6.2',
   BASE+'vendor/supabase-2.120.1.js',
   BASE+'vendor/jspdf-4.2.1.min.js',
   BASE+'manifest.webmanifest',
-  BASE+'js/config.js?v=1.6.1',
+  BASE+'js/config.js?v=1.6.2',
   BASE+'js/session-v15.js',
   BASE+'js/catalog-pdf.js',
   BASE+'js/network.js',

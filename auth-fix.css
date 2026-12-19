@@ -3,5 +3,5 @@
 .lm-access-page .lm-login-brand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:28px 18px}
 .lm-access-page .lm-login-brand::after{display:none}
 .lm-login-logo{display:block;width:clamp(112px,24vw,176px);height:auto;max-width:100%}
-.lm-access-page .lm-login-brand h1{font-family:ui-serif,Georgia,serif;font-size:clamp(1.12rem,3vw,1.65rem);line-height:1.25;font-weight:600;max-width:24ch;margin:0;text-wrap:balance}
-@media(max-width:720px){.lm-access-page{align-items:flex-start}.lm-access-page .lm-login-brand{gap:10px;padding:16px 14px}.lm-access-page .lm-login-brand h1{font-size:1.08rem}.lm-access-page .lm-login-logo{width:112px}}
+
+@media(max-width:720px){.lm-access-page{align-items:flex-start}.lm-access-page .lm-login-brand{gap:10px;padding:16px 14px}.lm-access-page .lm-login-logo{width:132px}}
