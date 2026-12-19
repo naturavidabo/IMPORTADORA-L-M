@@ -65,6 +65,48 @@ grant execute on function public.lm_request_access(text,uuid),public.lm_pending_
 drop policy if exists inventory_read on public.inventory;
 create policy inventory_read on public.inventory for select to authenticated
  using (branch_id=(select p.branch_id from public.profiles p where p.id=(select auth.uid())));
+-- Solo cuentas aprobadas gestionan fichas y fotos. El catálogo se puede leer entre miembros aprobados.
+create or replace function public.lm_catalog_right(p_manage boolean default false,p_owner uuid default null)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.profiles p join public.branches b on b.id=p.branch_id and b.active
+  where p.id=auth.uid() and not p.must_change_password and
+   (not p_manage or (p.role in ('admin','manager') and (p_owner is null or p_owner=p.id or p.role='admin'))))
+$$;
+revoke all on function public.lm_catalog_right(boolean,uuid) from public,anon,authenticated;
+grant execute on function public.lm_catalog_right(boolean,uuid) to authenticated;
+
+drop policy if exists products_read on public.products;
+drop policy if exists products_insert on public.products;
+drop policy if exists products_team_update on public.products;
+drop policy if exists products_update_admin on public.products;
+drop policy if exists products_delete_admin on public.products;
+create policy products_read on public.products for select to authenticated using (active and (select public.lm_catalog_right()));
+create policy products_insert on public.products for insert to authenticated with check (created_by=(select auth.uid()) and (select public.lm_catalog_right(true)));
+create policy products_own_update on public.products for update to authenticated
+ using (public.lm_catalog_right(true,coalesce(created_by,'00000000-0000-0000-0000-000000000000'::uuid)))
+ with check (public.lm_catalog_right(true,coalesce(created_by,'00000000-0000-0000-0000-000000000000'::uuid)));
+-- Sin borrado desde la aplicación; se conserva historia de lotes/ventas.
+
+drop policy if exists product_images_admin_manage on public.product_images;
+drop policy if exists product_images_read on public.product_images;
+drop policy if exists product_images_team_insert on public.product_images;
+drop policy if exists product_images_team_update on public.product_images;
+drop policy if exists product_images_team_delete on public.product_images;
+create policy product_images_read on public.product_images for select to authenticated using ((select public.lm_catalog_right()));
+create policy product_images_own_insert on public.product_images for insert to authenticated
+ with check (created_by=(select auth.uid()) and exists(select 1 from public.products p where p.id=product_id and public.lm_catalog_right(true,p.created_by)));
+create policy product_images_own_update on public.product_images for update to authenticated
+ using (public.lm_catalog_right(true,created_by))
+ with check (public.lm_catalog_right(true,created_by) and exists(select 1 from public.products p where p.id=product_id and public.lm_catalog_right(true,p.created_by)));
+
+drop policy if exists product_images_storage_insert on storage.objects;
+drop policy if exists product_images_storage_update on storage.objects;
+drop policy if exists product_images_storage_delete on storage.objects;
+create policy product_images_storage_insert on storage.objects for insert to authenticated
+ with check (bucket_id='product-images' and split_part(name,'/',1)=(select auth.uid())::text and (select public.lm_catalog_right(true)));
+create policy product_images_storage_delete on storage.objects for delete to authenticated
+ using (bucket_id='product-images' and split_part(name,'/',1)=(select auth.uid())::text and (select public.lm_catalog_right(true)));
+-- Las fotos comerciales conservan su lectura pública. No se suben documentos privados.
 -- Lotes trazables. El stock previo sin lote no se atribuye a compras nuevas.
 alter table public.import_batches add column if not exists lm_source text not null default 'import' check (lm_source in ('import','local'));
 alter table public.import_batches add column if not exists lm_archived_at timestamptz;
