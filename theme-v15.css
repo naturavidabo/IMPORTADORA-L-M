@@ -88,3 +88,7 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
 .lm-profile-card{margin-top:12px}
 .lm-profile-card b{overflow-wrap:anywhere}
 @media(max-width:520px){.lm-menu-grid{grid-template-columns:1fr}.lm-view-head .heroActions{width:auto}}
+
+/* L&M 1.6.9 · Revisión de lotes y recibos. */
+.lm-lot-breakdown{margin:10px 0}.lm-lot-lines{display:grid;gap:8px;margin:10px 0}.lm-lot-lines small{display:block;margin:4px 0;color:var(--lm-muted)}.lm-menu-row:disabled{opacity:.65;cursor:wait}
+#lmReceiptShare[hidden]{display:none!important}
