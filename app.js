@@ -363,12 +363,18 @@ async function completeSale(){
       return toast(error.code==='PGRST202'?'La función segura de ventas aún no está instalada. No se guardó la venta.':error.message||'No se pudo confirmar. Reintenta la misma venta.','error');
     }
     if(!data?.id)return toast('Sin confirmación de servidor. Reintenta la misma venta.','error');
-    sessionStorage.removeItem(key);
+    try{sessionStorage.removeItem(key)}catch{/* The same request ID remains safe to retry. */}
     if(key!==lmPendingKey())return;
     state.cart={};state.saleCartOpen=false;state.saleCustomer='';
-    await Promise.all([loadInventory(),loadSales(),loadImports()]);
-    if(key!==lmPendingKey())return;
-    state.lastSaleReceipt=data;toast('Venta registrada. El recibo es opcional.');
+    state.lastSaleReceipt=data;
+    if(state.view==='Ventas'){
+      renderView();
+      try{openSaleReceipt(data,{confirmed:true})}
+      catch{toast('Venta registrada. Abre el recibo desde «Último recibo».')}
+    }else{
+      toast('Venta registrada. El recibo está en Historial de ventas.');
+    }
+    await Promise.allSettled([loadInventory(),loadSales(),loadImports()]);
   }catch{return toast('No se pudo confirmar la conexión. Reintenta la misma venta.','error')}
   finally{state.saleBusy=false;renderView()}
 }
@@ -414,7 +420,7 @@ async function lmOpenHistoricalReceipt(id,button){
   }catch{if(state.user?.id===user&&branchId()===own)toast('No se pudo cargar el recibo.','error')}
   finally{if(button)button.disabled=false}
 }
-function openSaleReceipt(r){
+function openSaleReceipt(r,{confirmed=false}={}){
   const names=lmPaymentNames;
   const date=lmSaleDate(r.created_at);
   const rows=['IMPORTADORA L&M · RECIBO DE VENTA','N.º '+r.id,...(r.voided_at?['VENTA ANULADA','No acredita una venta vigente. Motivo: '+(r.void_reason||'No indicado')]:[]),date+' · '+r.branch,r.customer?'Cliente: '+r.customer:'Cliente: no indicado',
@@ -422,8 +428,9 @@ function openSaleReceipt(r){
     ...(r.items||[]).map(i=>i.quantity+' × '+i.label+' · '+money(i.price)+' / u. · '+money(Number(i.price)*i.quantity)),
     'Descuento: '+money(r.discount),'Total: '+money(r.total),...(r.payment&&r.payment!=='other'?['Forma de pago: '+(names[r.payment]||'Otro')]:[]),
     'Recibo comercial, no es factura fiscal.'];
-  byId('modal').innerHTML='<div class="modalback"><div class="modal"><div class="modalhead"><h3>Recibo de venta</h3><button class="close" onclick="closeModal()">×</button></div><div id="lmReceiptText" style="white-space:pre-wrap" aria-label="Detalle del recibo"></div><button class="btn primary block" id="lmReceiptPdf">Descargar PDF</button><button class="btn secondary block" type="button" id="lmReceiptShare" hidden>Compartir PDF</button><button class="btn danger block" type="button" id="lmVoidReceipt" hidden>Anular venta</button></div></div>';
+  byId('modal').innerHTML=`<div class="modalback"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="lmReceiptHeading"><div class="modalhead"><h3 id="lmReceiptHeading" tabindex="-1">${confirmed?'Venta registrada':'Recibo de venta'}</h3><button type="button" class="close" aria-label="Cerrar recibo" onclick="closeModal()">×</button></div><div id="lmReceiptText" style="white-space:pre-wrap" aria-label="Detalle del recibo"></div><button type="button" class="btn primary block" id="lmReceiptPdf">Descargar PDF</button><button class="btn secondary block" type="button" id="lmReceiptShare" hidden>Compartir PDF</button>${confirmed?'<button type="button" class="btn secondary block" onclick="closeModal()">Seguir vendiendo</button>':''}<button class="btn danger block" type="button" id="lmVoidReceipt" hidden>Anular venta</button></div></div>`;
   byId('lmReceiptText').textContent=rows.join('\n');
+  if(confirmed)byId('lmReceiptHeading').focus({preventScroll:true});
   const vbutton=byId('lmVoidReceipt');
   if(!r.voided_at&&state.view==='Historial de ventas'&&lmFindVoidableSale(r.id)){
     vbutton.hidden=false;vbutton.onclick=()=>lmOpenVoidSale(r.id);
