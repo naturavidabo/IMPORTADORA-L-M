@@ -133,7 +133,16 @@ async function lmSendSignup(form){
      return lmSignupNotice(form,messages[error.code]||'No se pudo crear la cuenta. Revisa el correo y la conexión, o intenta ingresar si ya tienes acceso.',true);
    }
    if(data?.session){lmSignupNotice(form,'Cuenta creada. Abriendo tu solicitud de acceso…');return;}
-   lmSignupNotice(form,'Revisa tu correo para confirmar el acceso. Si ya tienes cuenta, entra desde Ingresar.');
+   const summary=form.querySelector('#lmSignupFeedback');
+   if(summary){
+     summary.className='notice lm-signup-next';
+     summary.setAttribute('role','status');
+     summary.innerHTML='<strong>Siguiente paso</strong><p>Si este es tu primer registro, revisa Recibidos y Spam. Cuando llegue el enlace, tócalo para confirmar tu correo.</p><p>Si ya tienes cuenta, no recibirás una nueva confirmación. Usa Ingresar o recupera tu contraseña.</p><div class="heroActions"><button type="button" class="btn primary" data-lm-login>Ir a Ingresar</button><button type="button" class="btn secondary" data-lm-reset>Olvidé mi contraseña</button></div>';
+     summary.querySelector('[data-lm-login]').onclick=()=>{showLogin();const field=byId('email');if(field){field.value=email;field.focus();}};
+     summary.querySelector('[data-lm-reset]').onclick=()=>{window.lmOpenRecovery();const field=byId('lmRecoveryEmail');if(field){field.value=email;field.focus();}};
+     summary.scrollIntoView?.({block:'nearest'});
+     summary.focus();
+   }
    field('password').value='';field('password2').value='';
  }catch{
    lmSignupNotice(form,'No llegó la confirmación. Revisa tu bandeja antes de volver a intentar.',true);

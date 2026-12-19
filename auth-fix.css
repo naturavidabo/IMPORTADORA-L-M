@@ -5,3 +5,5 @@
 .lm-login-logo{display:block;width:clamp(112px,24vw,176px);height:auto;max-width:100%}
 
 @media(max-width:720px){.lm-access-page{align-items:flex-start}.lm-access-page .lm-login-brand{gap:10px;padding:16px 14px}.lm-access-page .lm-login-logo{width:132px}}
+
+.lm-signup-next{padding:16px;border:1px solid #c8a65d;background:#fff7e0;color:#382b15;border-radius:12px}.lm-signup-next p{margin:8px 0}.lm-signup-next .heroActions{display:flex;gap:8px;flex-wrap:wrap}
