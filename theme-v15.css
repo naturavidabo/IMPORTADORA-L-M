@@ -70,3 +70,21 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
   .lm-sale-product .info{min-width:0;overflow-wrap:anywhere}
   #lmSaleCart{position:static}
 }
+
+/* L&M 1.6.8 · Tres entradas de navegación. */
+.lm-main-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:stretch;gap:6px!important;padding-inline:max(8px,calc((100vw - 580px)/2))!important}
+.lm-main-nav button{width:100%;max-width:none!important;min-width:0}
+.lm-main-nav button:focus-visible,.lm-back:focus-visible,.lm-menu-row:focus-visible{outline:2px solid #292b2e;outline-offset:2px}
+.lm-view-head{align-items:center!important;min-height:0!important;padding:16px 18px!important}
+.lm-view-head h1{margin:0}
+.lm-view-head p{margin:4px 0 0}
+.lm-view-head .heroActions{margin:0}
+.lm-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.lm-menu-stack{grid-template-columns:1fr;max-width:660px}
+.lm-menu-row{display:flex;justify-content:space-between;align-items:center;min-height:54px;gap:12px;text-align:left;padding:10px 14px;border:1px solid var(--lm-line);border-radius:12px;background:var(--lm-paper);color:var(--lm-ink);cursor:pointer}
+.lm-menu-row small{display:block;margin-top:3px;color:var(--lm-muted)}
+.lm-menu-row:hover{background:var(--lm-neutral)}
+.lm-back{display:inline-flex;align-items:center;min-height:40px;background:none;color:var(--lm-ink);border:0;padding:0 4px;margin-bottom:4px;cursor:pointer}
+.lm-profile-card{margin-top:12px}
+.lm-profile-card b{overflow-wrap:anywhere}
+@media(max-width:520px){.lm-menu-grid{grid-template-columns:1fr}.lm-view-head .heroActions{width:auto}}

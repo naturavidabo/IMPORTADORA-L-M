@@ -45,9 +45,7 @@ function injectPanelEntry(){
  const panel=document.querySelector('.netPanel');if(panel&&!panel.querySelector('.lmOpenNetDashboard')){
    const head=panel.querySelector('.modalhead');if(head){const b=document.createElement('button');b.className='btn primary lmOpenNetDashboard';b.textContent='Panel general';b.onclick=()=>{document.getElementById('network-root')?.remove();openNetworkDashboard()};head.insertBefore(b,head.querySelector('.close'))}
  }
- const quick=document.getElementById('lmQuickWrap');if(quick&&!quick.querySelector('.lmNetDashboardQuick')){
-   const grid=quick.querySelector('.lmQuickGrid');if(grid){const b=document.createElement('button');b.className='lmQuickAction lmNetDashboardQuick';b.onclick=openNetworkDashboard;b.innerHTML='<span class="lmQuickIcon"><svg viewBox="0 0 24 24"><path d="M4 19V9m6 10V5m6 14v-7m4 7H2"/></svg></span><b>Panel Red</b><small>Todos los stocks visibles</small>';grid.appendChild(b)}
- }
+
 }
 new MutationObserver(()=>requestAnimationFrame(injectPanelEntry)).observe(document.documentElement,{childList:true,subtree:true});
 setTimeout(injectPanelEntry,800);

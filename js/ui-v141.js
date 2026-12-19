@@ -8,17 +8,16 @@ const icons={
  catalog:'<svg viewBox="0 0 24 24"><path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Z"/><path d="M8 20a3 3 0 0 1 0-6h11"/><path d="M9 8h6"/></svg>',
  settings:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7a7.4 7.4 0 0 0-.7-1.7l.9-1.9-2.1-2.1-1.9.9a7.4 7.4 0 0 0-1.7-.7L10.5 2h-3l-.7 2a7.4 7.4 0 0 0-1.7.7l-1.9-.9-2.1 2.1.9 1.9a7.4 7.4 0 0 0-.7 1.7L0 10.5v3l2 .7c.2.6.4 1.2.7 1.7l-.9 1.9 2.1 2.1 1.9-.9c.5.3 1.1.5 1.7.7l.7 2h3l.7-2c.6-.2 1.2-.4 1.7-.7l1.9.9 2.1-2.1-.9-1.9c.3-.5.5-1.1.7-1.7l2-.7Z" transform="translate(2 0) scale(.83)"/></svg>',
  network:'<svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.5"/><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="m10.7 8.2-3.3 6.3M13.3 8.2l3.3 6.3M8.5 17h7"/></svg>',
- plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'
+ more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>'
 };
-const navMap={Inicio:'home',Inventario:'box',Ventas:'cart',Importaciones:'import','Catálogo':'catalog',Ajustes:'settings'};
-const iconWrap=name=>`<span class="lmQuickIcon">${icons[name]}</span>`;
+const navMap={Vender:'cart',Inventario:'box','Más':'more'};
 
 function decorateNav(){
  document.querySelectorAll('nav button').forEach(btn=>{
    if(btn.dataset.lmIcon==='1')return;
-   const label=btn.querySelector('span')?.textContent?.trim();
+   const label=btn.lastElementChild?.textContent?.trim();
    if(!label||!navMap[label])return;
-   btn.innerHTML=`<span class="lmNavIcon">${icons[navMap[label]]}</span><span>${label}</span>`;
+   btn.innerHTML=`<span class="lmNavIcon" aria-hidden="true">${icons[navMap[label]]}</span><span>${label}</span>`;
    btn.dataset.lmIcon='1';
    btn.setAttribute('aria-label',label);
  });
@@ -34,39 +33,10 @@ function decoratePlaceholders(){
  });
 }
 
-function ensureFab(){
- const hasNav=!!document.querySelector('nav');
- const auth=!!document.querySelector('.authWrap');
- const sale=!!document.querySelector('.lm-sales-view');
- let fab=document.getElementById('lmFab');
- if(!hasNav||auth||sale){fab?.remove();document.getElementById('lmActionSheetBack')?.remove();return}
- if(fab)return;
- fab=document.createElement('button');fab.id='lmFab';fab.className='lmFab';fab.type='button';fab.setAttribute('aria-label','Acciones rápidas');fab.textContent='+';fab.onclick=toggleLmActions;document.body.appendChild(fab);
-}
-
-function toggleLmActions(){
- const old=document.getElementById('lmActionSheetBack');if(old){old.remove();return}
- const back=document.createElement('div');back.id='lmActionSheetBack';back.className='lmActionSheetBack';back.onclick=e=>{if(e.target===back)back.remove()};
- const btn=(a,i,t,s)=>`<button class="lmSheetBtn" onclick="lmQuick('${a}');document.getElementById('lmActionSheetBack')?.remove()">${iconWrap(i)}<span><b>${t}</b><small>${s}</small></span></button>`;
- back.innerHTML=`<div class="lmActionSheet"><div class="lmSheetHandle"></div><h3>¿Qué quieres hacer?</h3><div class="lmSheetGrid">${btn('sale','cart','Nueva venta','Abrir punto de venta')}${btn('product','plus','Nuevo producto','Crear ficha y stock')}${btn('import','import','Importación','Registrar mercadería')}${btn('catalog','catalog','Catálogo PDF','Seleccionar y generar')}${btn('inventory','box','Inventario','Consultar existencias')}${btn('network','network','Red L&M','Compartir y solicitar')}</div></div>`;
- document.body.appendChild(back);
-}
-
-function lmQuick(action){
- try{
-  if(action==='sale'&&typeof window.go==='function')return window.go('Ventas');
-  if(action==='product'){if(typeof window.go==='function')window.go('Inventario');setTimeout(()=>typeof window.openProduct==='function'&&window.openProduct(),80);return}
-  if(action==='import'&&typeof window.go==='function')return window.go('Importaciones');
-  if(action==='catalog'&&typeof window.go==='function')return window.go('Catálogo');
-  if(action==='inventory'&&typeof window.go==='function')return window.go('Inventario');
-  if(action==='network'&&typeof window.openNetworkLM==='function')return window.openNetworkLM();
- }catch(e){console.warn('L&M quick action',e)}
-}
-
 let scheduled=false;
-function enhance(){scheduled=false;decorateNav();decoratePlaceholders();ensureFab()}
+function enhance(){scheduled=false;decorateNav();decoratePlaceholders()}
 function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(enhance)}
 new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('DOMContentLoaded',schedule);setTimeout(schedule,400);setTimeout(schedule,1200);
-Object.assign(window,{lmQuick,toggleLmActions});
+document.getElementById('lmFab')?.remove();
 })();
