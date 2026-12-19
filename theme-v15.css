@@ -92,3 +92,8 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
 /* L&M 1.6.9 · Revisión de lotes y recibos. */
 .lm-lot-breakdown{margin:10px 0}.lm-lot-lines{display:grid;gap:8px;margin:10px 0}.lm-lot-lines small{display:block;margin:4px 0;color:var(--lm-muted)}.lm-menu-row:disabled{opacity:.65;cursor:wait}
 #lmReceiptShare[hidden]{display:none!important}
+
+/* Pedido guardado: no distrae de confirmar la venta. */
+.lm-draft-tools .heroActions{gap:8px;align-items:center}
+.lm-draft-tools p{margin:0 0 10px;font-size:.875rem}
+.lm-draft-discard{min-height:40px;background:none;border:0;color:var(--lm-muted);text-decoration:underline;cursor:pointer}
