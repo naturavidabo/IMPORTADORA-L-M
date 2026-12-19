@@ -1,10 +1,105 @@
-/* L&M Importadora · Catálogo PDF V1.3 */
-let lmLastCatalog=null;
-const lmPdfMoney=n=>`Bs ${Number(n||0).toFixed(2)}`;
-async function lmImageData(src){if(!src)return null;if(src.startsWith('data:image/'))return src;try{const r=await fetch(src,{mode:'cors'});if(!r.ok)return null;const b=await r.blob();return await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(b)})}catch{return null}}
-function lmCatalogProducts(){return (state.products||[]).filter(p=>{const d=inv(branch(),p.id);return d.catalog_included!==false&&Number(d.stock||0)>0})}
-async function generateCatalogPDF(){const C=window.jspdf&&window.jspdf.jsPDF;if(!C)return alert('No se pudo cargar el generador PDF.');const products=lmCatalogProducts();if(!products.length)return alert('No hay productos disponibles marcados para catálogo.');const doc=new C({unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();const gold=[205,171,82],black=[12,12,14],soft=[242,239,229];function header(){doc.setFillColor(...black);doc.rect(0,0,W,112,'F');doc.setTextColor(...gold);doc.setFont('helvetica','bold');doc.setFontSize(24);doc.text('L&M IMPORTADORA',38,49);doc.setTextColor(...soft);doc.setFontSize(9);doc.text('CATÁLOGO COMERCIAL · '+String(branch()).toUpperCase(),38,71);doc.setFont('helvetica','normal');doc.text(new Date().toLocaleDateString('es-BO'),W-38,71,{align:'right'})}header();let y=134;
-for(const p of products){if(y>H-202){doc.addPage();header();y=134}const d=inv(branch(),p.id),productImgs=(window.imgs?imgs(p.id):[]).slice(0,3);doc.setDrawColor(214,205,181);doc.setFillColor(252,251,247);doc.roundedRect(32,y,W-64,172,11,11,'FD');let x=44;let shown=0;for(const src of productImgs){const data=await lmImageData(src);if(data){try{doc.addImage(data,data.includes('image/png')?'PNG':'JPEG',x,y+16,74,74,undefined,'FAST');x+=82;shown++}catch{}}}if(!shown){doc.setFillColor(235,231,218);doc.roundedRect(44,y+16,74,74,8,8,'F');doc.setTextColor(150,139,109);doc.setFontSize(20);doc.text('L&M',81,y+59,{align:'center'});x=128}const tx=Math.max(x+4,140);doc.setTextColor(...black);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(String(p.name||'Producto').slice(0,58),tx,y+30);doc.setFont('helvetica','normal');doc.setFontSize(8.8);doc.setTextColor(92,88,78);const meta=[p.category||'General',p.variant,p.brand,p.model,p.code].filter(Boolean).join(' · ');doc.text(meta.slice(0,90),tx,y+47);const desc=doc.splitTextToSize(String(p.description||''),W-tx-48).slice(0,4);doc.text(desc,tx,y+65);doc.setTextColor(...black);doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text(`Precio unitario: ${lmPdfMoney(d.price)}`,44,y+126);if(Number(d.wholesale_price||0)>0)doc.text(`Mayorista: ${lmPdfMoney(d.wholesale_price)}`,206,y+126);if(Number(d.distributor_price||0)>0)doc.text(`Distribuidor: ${lmPdfMoney(d.distributor_price)}`,355,y+126);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(116,111,99);doc.text(`Disponible · Stock actual: ${Number(d.stock||0)} unidad(es)`,44,y+148);y+=184}
-doc.setFontSize(7.5);doc.setTextColor(130,124,111);doc.text('Precios sujetos a disponibilidad y actualización comercial.',W/2,H-18,{align:'center'});const blob=doc.output('blob'),url=URL.createObjectURL(blob),name=`LM_CATALOGO_${String(branch()).replace(/\s+/g,'_')}_${new Date().toISOString().slice(0,10)}.pdf`;if(lmLastCatalog?.url)URL.revokeObjectURL(lmLastCatalog.url);lmLastCatalog={blob,url,name};window.open(url,'_blank');return lmLastCatalog}
-async function shareCatalogPDF(){if(!lmLastCatalog)await generateCatalogPDF();if(!lmLastCatalog)return;const f=new File([lmLastCatalog.blob],lmLastCatalog.name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{return await navigator.share({files:[f],title:'Catálogo L&M Importadora',text:'Catálogo comercial L&M Importadora'})}catch{}}const a=document.createElement('a');a.href=lmLastCatalog.url;a.download=lmLastCatalog.name;document.body.appendChild(a);a.click();a.remove()}
+/* L&M: catálogo público armado a partir de las fichas de la sucursal. */
+let lmCatalogBusy=false;
+const lmPdfMoney=n=>'Bs '+Number(n).toFixed(2);
+function lmCatalogRows(mode){
+  if(!branchId())return [];
+  return state.products.flatMap(p=>{
+    const d=state.inventory.find(i=>i.product_id===p.id&&i.branch_id===branchId());
+    if(!d||d.catalog_included===false||Number(d.stock)<=0||p.catalog_visible===false)return [];
+    const price=Number(mode==='wholesale'?d.wholesale_price:d.price);
+    if(mode!=='none'&&price<=0)return [];
+    return [{name:p.name,variant:p.variant,category:p.category,sku:p.code,brand:p.brand,model:p.model,
+      description:p.description,specs:d.lm_specs,contents:d.lm_contents,differences:d.lm_differences,
+      photos:imgs(p.id).slice(0,3),price:mode==='none'?null:price,minimum:mode==='wholesale'?Number(d.lm_wholesale_min||1):null}];
+  });
+}
+async function lmCatalogImage(src){
+  try{
+    const url=new URL(src);
+    const allowed=new URL(window.LM_CONFIG.SUPABASE_URL);
+    if(url.origin!==allowed.origin||!url.pathname.startsWith('/storage/v1/object/public/product-images/'))return null;
+    const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(7500)});
+    if(!response.ok)return null;
+    const blob=await response.blob();
+    if(blob.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(blob.type))return null;
+    const bitmap=await createImageBitmap(blob);
+    try{
+      const scale=Math.min(1,720/Math.max(bitmap.width,bitmap.height));
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const ctx=canvas.getContext('2d');if(!ctx)return null;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      return {data:canvas.toDataURL('image/jpeg',.83),width:canvas.width,height:canvas.height};
+    }finally{bitmap.close()}
+  }catch{return null}
+}
+async function buildCatalogPDF(){
+  if(lmCatalogBusy)return null;
+  const PDF=window.jspdf?.jsPDF;
+  const mode=['retail','wholesale','none'].includes(state.catalogPriceMode)?state.catalogPriceMode:'retail';
+  const products=lmCatalogRows(mode), place=branch();
+  if(!PDF||!products.length){toast('No hay productos disponibles para ese catálogo o no cargó el generador.','error');return null}
+  lmCatalogBusy=true;
+  try{
+    const doc=new PDF({unit:'pt',format:'a4'}),w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight();
+    const day=new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz'}).format(new Date());
+    let page=0,y;
+    function header(){
+      if(page++)doc.addPage();
+      doc.setFillColor(20,31,27);doc.rect(0,0,w,84,'F');
+      doc.setTextColor(233,210,147);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('L&M IMPORTADORA',38,38);
+      doc.setTextColor(255,255,255);doc.setFontSize(10);doc.text('CATÁLOGO · '+place,38,61);
+      doc.text(day,w-38,61,{align:'right'});
+      doc.setTextColor(90,100,94);doc.setFontSize(8);doc.text('Consulta disponibilidad y condiciones. · '+page,38,h-26);
+      doc.setTextColor(20,31,27);y=108;
+    }
+    function section(label,value){
+      if(!value)return;
+      const lines=doc.splitTextToSize(String(value),w-76);
+      if(y+18>h-50)header();
+      doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(label,38,y);y+=17;
+      for(const line of lines){
+        if(y>h-50)header();
+        doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.text(line,38,y);y+=14;
+      }
+      y+=10;
+    }
+    let omitted=0;
+    for(const p of products){
+      header();
+      doc.setFont('helvetica','bold');doc.setFontSize(18);
+      for(const line of doc.splitTextToSize(String(p.name||'Producto').slice(0,140),w-76)){doc.text(line,38,y);y+=22}
+      section('Presentación',p.variant||'Estándar');
+      section('Identificación',[p.sku,p.brand,p.model,p.category].filter(Boolean).join(' · '));
+      const images=await Promise.all(p.photos.map(lmCatalogImage));omitted+=images.filter(x=>!x).length;
+      const usable=images.filter(Boolean);
+      if(usable.length){
+        const box=(w-98)/3;
+        usable.forEach((im,i)=>{const scale=Math.min(box/im.width,110/im.height);doc.addImage(im.data,'JPEG',38+i*(box+11)+(box-im.width*scale)/2,y,im.width*scale,im.height*scale,undefined,'FAST')});
+        y+=125;
+      }
+      section('Descripción',p.description);
+      section('Características',p.specs);
+      section('Qué incluye',p.contents);
+      section('Diferencia frente a otras presentaciones',p.differences);
+      if(p.price!==null)section(mode==='wholesale'?'Precio mayorista':'Precio al detalle',lmPdfMoney(p.price)+(p.minimum?' por unidad · mínimo '+p.minimum+' unidades':' por unidad'));
+    }
+    if(omitted)toast('Se generó el catálogo sin '+omitted+' foto(s) que no cargaron.','error');
+    return {blob:doc.output('blob'),name:'Catalogo-LM-'+new Date().toISOString().slice(0,10)+'.pdf'};
+  }catch(e){toast('No se pudo generar el catálogo.','error');return null}
+  finally{lmCatalogBusy=false}
+}
+function lmDownloadCatalog(c){
+  const url=URL.createObjectURL(c.blob),a=document.createElement('a');
+  a.href=url;a.download=c.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function generateCatalogPDF(){const c=await buildCatalogPDF();if(c)lmDownloadCatalog(c)}
+async function shareCatalogPDF(){
+  const c=await buildCatalogPDF();if(!c)return;
+  const f=new File([c.blob],c.name,{type:'application/pdf'});
+  if(navigator.canShare?.({files:[f]})){
+    try{await navigator.share({files:[f],title:'Catálogo L&M Importadora'});return}catch(e){if(e.name==='AbortError')return}
+  }
+  lmDownloadCatalog(c);
+}
 Object.assign(window,{generateCatalogPDF,shareCatalogPDF});

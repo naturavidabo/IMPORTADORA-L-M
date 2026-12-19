@@ -9,6 +9,12 @@ drop policy if exists profiles_self_update on public.profiles;
 drop policy if exists sales_own_insert on public.sales;
 drop policy if exists sale_items_own_insert on public.sale_items;
 
+alter table public.inventory
+ add column if not exists lm_specs text not null default '' check (char_length(lm_specs)<=360),
+ add column if not exists lm_contents text not null default '' check (char_length(lm_contents)<=240),
+ add column if not exists lm_differences text not null default '' check (char_length(lm_differences)<=240),
+ add column if not exists lm_sell_expense numeric(12,2) not null default 0 check (lm_sell_expense>=0),
+ add column if not exists lm_wholesale_min integer not null default 1 check (lm_wholesale_min between 1 and 999999);
 -- Lotes trazables. El stock previo sin lote no se atribuye a compras nuevas.
 alter table public.import_batches add column if not exists lm_source text not null default 'import' check (lm_source in ('import','local'));
 alter table public.import_batches add column if not exists lm_archived_at timestamptz;
@@ -245,6 +251,7 @@ begin
       if not found or v_inventory.stock<v_item.qty then raise exception 'Stock insuficiente en tu sucursal.'; end if;
       v_price:=round(case when p_price_type='wholesale' then v_inventory.wholesale_price else v_inventory.price end,2);
       if v_price is null or v_price<=0 then raise exception 'Configura primero el precio de esta modalidad.'; end if;
+      if p_price_type='wholesale' and v_item.qty<v_inventory.lm_wholesale_min then raise exception 'La cantidad no alcanza el mínimo mayorista del producto.'; end if;
       if v_price<>v_item.expected_price then raise exception 'El precio cambió. Actualiza el inventario y revisa la venta.'; end if;
       v_total:=v_total+v_price*v_item.qty;
       v_rows:=v_rows||jsonb_build_array(jsonb_build_object('id',v_item.id,'qty',v_item.qty,'price',v_price,'cost',v_inventory.cost));
