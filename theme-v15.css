@@ -13,3 +13,41 @@ nav{background:rgba(247,237,216,.97)!important;border-top:1px solid #cfb77d!impo
 .modal{background:#fffaf0!important;border-color:#cba24e!important}.field input,.field select,.field textarea{background:#fffdf8!important;border-color:#d9c8a7!important}.notice{background:#f7e9c4!important;border-color:#d0ad5d!important}
 .lmNetworkDashboard{width:min(1100px,100%)}.lmNetSummary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}.lmNetKpi{padding:14px;border-radius:16px;background:linear-gradient(180deg,#fffaf0,#f4e5c3);border:1px solid #d9bf82}.lmNetKpi small,.lmNetKpi b{display:block}.lmNetKpi small{color:#81745d}.lmNetKpi b{font-size:20px;color:#6f5317;margin-top:4px}.lmCityGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.lmCityCard{padding:14px;border-radius:18px;background:#fffdf8;border:1px solid #ddcda9}.lmCityCard h3{margin:0 0 4px;color:#57431b}.lmCityCard p{margin:0;color:#817a6e;font-size:12px}.lmStockMatrix{margin-top:14px;overflow:auto;border:1px solid #ddcda9;border-radius:16px;background:#fffdf8}.lmStockMatrix table{width:100%;border-collapse:collapse;min-width:620px}.lmStockMatrix th,.lmStockMatrix td{padding:11px 12px;border-bottom:1px solid #eee3cf;text-align:left;font-size:12px}.lmStockMatrix th{background:#f1dfb6;color:#5f4818;position:sticky;top:0}.lmStockMatrix td:not(:first-child),.lmStockMatrix th:not(:first-child){text-align:center}
 @media(max-width:760px){.lmNetSummary{grid-template-columns:repeat(2,1fr)}.lmCityGrid{grid-template-columns:1fr}.topbar{background:linear-gradient(135deg,#f6ead0,#e8cf92)!important}.hero{background:linear-gradient(135deg,#fff9ed,#efdba9)!important}}
+
+/* L&M 1.6.6: marfil y grafito; champán para acciones principales. */
+:root {
+  --lm-ivory:#f7f4ee; --lm-paper:#fffdfa; --lm-ink:#292b2e;
+  --lm-muted:#595b60; --lm-line:#ded9cf; --lm-neutral:#ebe8e1;
+  --lm-action:#e4c577; --lm-action-hover:#d8b45e; --lm-action-ink:#292217;
+}
+html,body,.authWrap{background:var(--lm-ivory)!important;color:var(--lm-ink)!important}
+body:before,.topbar:after,.hero:before,.hero:after,.stat:before,.card:before,.product:before,.catalogRow:before{background:none!important}
+.topbar,.hero,.stat:nth-child(n),.card,.product,.catalogRow,.network,.branchCard,
+.shareCard,.netProduct,.requestCard,.importCard,nav,.lmActionSheet,.lmQuickAction,
+.lmSheetBtn,.sale-cart,.authCard,.authForm,.setupCard,.modal,.lmNetKpi,.lmCityCard,
+.lmStockMatrix,.authStatusCard{
+  background:var(--lm-paper)!important;color:var(--lm-ink)!important;border-color:var(--lm-line)!important;
+}
+.authBrand,.costbox,.importMeta span,.pill,.lmStockMatrix th,.lmQuickIcon,
+.lmSaleStep,.lmSaleStep i,.sale-cart h3:before{
+  background:var(--lm-ivory)!important;color:var(--lm-ink)!important;border-color:var(--lm-line)!important;
+}
+.brand strong,.topbar .profile b,.profile select,.hero h1,.sectionhead h2,.stat b,
+.numbers b,.catalogPrices b,.netStock strong,.lmNetKpi b,.lmCityCard h3,
+.numbers small,.authBrand h1,.authStatusCard h2,.authStatusCard b,.lmNavIcon{color:var(--lm-ink)!important}
+.brand small,.topbar .profile small,.hero p,.hero small,.sectionhead small,
+.stat small,.stat span,.info small,.lmQuickAction small,.lmNetKpi small,
+.lmCityCard p,.authStatusCard p,.authStatusCard .muted,.authStatusCard .eyebrow{
+  color:var(--lm-muted)!important;
+}
+nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
+  background:var(--lm-neutral)!important;color:var(--lm-ink)!important;border-color:var(--lm-line)!important;box-shadow:none!important;
+}
+.btn.primary,.lmFab{
+  background:var(--lm-action)!important;color:var(--lm-action-ink)!important;border-color:#a57a2e!important;
+}
+.btn.primary:hover,.lmFab:hover{background:var(--lm-action-hover)!important}
+.btn.primary:focus-visible,.lmFab:focus-visible{outline:2px solid #292b2e;outline-offset:3px}
+
+.authTabs button{background:var(--lm-paper)!important;color:var(--lm-muted)!important;border-color:var(--lm-line)!important}
+.authTabs button.active{background:var(--lm-neutral)!important;color:var(--lm-ink)!important;border-color:#8c8880!important;box-shadow:none!important}
