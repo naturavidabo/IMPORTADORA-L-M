@@ -1,6 +1,6 @@
 const CFG=window.LM_CONFIG||{};
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
-const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',salePayment:'cash',saleCustomer:'',activeDraftId:null,saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
+const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
 const money=n=>`Bs ${Number(n||0).toFixed(2)}`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -41,7 +41,7 @@ async function init(){
    setTimeout(async()=>{
      state.session=s;state.user=s?.user||null;
      if(state.user){await loadProfile();if(state.profile)await loadAll()}
-     else{state.view='Ventas';state.saleCartOpen=false;state.saleProductsUnavailable=false;state.profile=null;state.sales=[];state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.activeDraftId=null;state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}
+     else{state.view='Ventas';state.saleCartOpen=false;state.saleProductsUnavailable=false;state.profile=null;state.sales=[];state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePriceType='retail';state.lastSaleReceipt=null}
      render();
    },0);
  });
@@ -314,7 +314,6 @@ function renderSummary(c){
 
 function renderSales(c,ps){
  const items=Object.entries(state.cart),pending=lmPendingSale(),units=items.reduce((a,[,q])=>a+q,0);
- const savedDraft=!units&&!pending&&!!lmLoadDraft();
  const priceType=pending?.p_price_type||state.salePriceType;
  const price=d=>priceType==='wholesale'?num(d.wholesale_price):num(d.price);
  const missing=items.some(([id])=>!price(inv(branch(),id)));
@@ -333,66 +332,12 @@ function renderSales(c,ps){
  <div class="costline total" aria-live="polite"><span>Total</span><b>${shownTotal}</b></div>
  ${missing&&!pending?'<p class="notice" role="status">Un producto no tiene ese precio. Cambia la modalidad o quítalo del carrito.</p>':''}
  <div class="field"><label for="customer">Nombre del cliente (opcional)</label><input id="customer" placeholder="Nombre" maxlength="120" value="${esc(pending?.p_customer??state.saleCustomer)}" ${lock} oninput="state.saleCustomer=this.value"></div>
- <div class="field"><label for="payment">Forma de pago</label><select id="payment" ${lock} onchange="state.salePayment=this.value">${[['cash','Efectivo'],['qr','QR'],['transfer','Transferencia'],['other','Otro']].map(([value,label])=>`<option value="${value}" ${(pending?.p_method||state.salePayment)===value?'selected':''}>${label}</option>`).join('')}</select></div>
+
  <button type="button" class="btn primary block" id="lmSaleSubmit" ${state.saleBusy||(!pending&&(!total||missing))?'disabled':''} onclick="completeSale()">${pending?'Recuperar venta pendiente':'Confirmar venta'}</button>`:''}
- ${lmDraftControls(units,pending)}</aside></div>
- ${!state.saleCartOpen&&(units||pending||savedDraft)?`<div class="lm-cart-dock"><button type="button" class="btn primary" onclick="lmJumpToCart()"><span>${savedDraft?'Ver pedido guardado':pending?'Revisar venta pendiente':'Ver carrito · '+units+(units===1?' unidad':' unidades')}</span>${units?`<strong>${shownTotal}</strong>`:''}</button></div>`:''}`;
+ </aside></div>
+ ${!state.saleCartOpen&&(units||pending)?`<div class="lm-cart-dock"><button type="button" class="btn primary" onclick="lmJumpToCart()"><span>${pending?'Revisar venta pendiente':'Ver carrito · '+units+(units===1?' unidad':' unidades')}</span>${units?`<strong>${shownTotal}</strong>`:''}</button></div>`:''}`;
 }
 
-function lmDraftKey(){
-  return state.user?.id&&branchId()?'lm-sale-draft:v1:'+state.user.id+':'+branchId():null;
-}
-function lmLoadDraft(){
-  const key=lmDraftKey();if(!key)return null;
-  try{
-    const data=JSON.parse(localStorage.getItem(key)||'null');
-    if(!data||typeof data.id!=='string'||!Array.isArray(data.items)||!data.items.length||data.items.length>100||
-      !data.items.every(i=>i&&typeof i.id==='string'&&Number.isSafeInteger(i.quantity)&&i.quantity>0))return null;
-    return data;
-  }catch{return null;}
-}
-function lmDraftControls(units,pending){
-  if(!lmDraftKey()||pending||state.saleBusy)return '';
-  const draft=lmLoadDraft();
-  if(!units&&!draft)return '';
-  const save=units?'<button type="button" class="btn secondary" onclick="lmSaveSaleDraft()">Guardar pedido</button>':'';
-  const resume=draft&&draft.id!==state.activeDraftId?'<button type="button" class="btn secondary" onclick="lmRestoreSaleDraft()">Retomar pedido</button>':'';
-  const discard=draft?'<button type="button" class="lm-draft-discard" onclick="lmDeleteSaleDraft()">Quitar borrador</button>':'';
-  return `<details class="lm-ux-details lm-draft-tools" ${draft&&!units?'open':''}><summary>Pedido sin cobrar</summary>
-    <p class="muted">${draft?'Tienes un pedido guardado en este dispositivo.':'Guarda el pedido en este dispositivo y retómalo después.'} No reserva ni descuenta stock.</p>
-    <div class="heroActions">${save}${resume}${discard}</div></details>`;
-}
-function lmSaveSaleDraft(){
-  const key=lmDraftKey();if(!key||state.saleBusy||lmPendingSale())return;
-  const items=Object.entries(state.cart).map(([id,quantity])=>({id,quantity})).filter(i=>Number.isSafeInteger(i.quantity)&&i.quantity>0&&state.products.some(p=>p.id===i.id));
-  if(!items.length||items.length>100)return toast('Revisa los productos antes de guardar el pedido.','error');
-  const old=lmLoadDraft();
-  if(old&&old.id!==state.activeDraftId&&!window.confirm('Ya tienes un pedido guardado. ¿Reemplazarlo con este?'))return;
-  try{
-    const id=state.activeDraftId||crypto.randomUUID();
-    localStorage.setItem(key,JSON.stringify({id,items,customer:state.saleCustomer.trim().slice(0,120),priceType:state.salePriceType}));
-  }catch{return toast('No se pudo guardar en este dispositivo. El carrito sigue intacto.','error')}
-  state.cart={};state.saleCustomer='';state.salePayment='cash';state.activeDraftId=null;
-  renderView();toast('Pedido guardado en este dispositivo. No se modificó el stock.');
-}
-function lmRestoreSaleDraft(){
-  if(state.saleBusy||lmPendingSale())return;
-  const draft=lmLoadDraft();if(!draft)return;
-  if(Object.keys(state.cart).length&&!window.confirm('¿Reemplazar el carrito actual por el pedido guardado?'))return;
-  const items=draft.items.filter(i=>state.products.some(p=>p.id===i.id));
-  if(!items.length)return toast('Los productos del pedido ya no están en el catálogo.','error');
-  state.cart=Object.fromEntries(items.map(i=>[i.id,i.quantity]));state.activeDraftId=draft.id;
-  state.saleCustomer=typeof draft.customer==='string'?draft.customer.slice(0,120):'';
-  state.salePriceType=draft.priceType==='wholesale'?'wholesale':'retail';state.salePayment='cash';
-  const changed=items.length!==draft.items.length||items.some(i=>{const stock=inv(branch(),i.id);return i.quantity>stock.stock||!lmSalePrice(stock);});
-  renderView();toast(changed?'Revisa disponibilidad y precios del pedido.':'Pedido recuperado. Revisa precios antes de confirmar.',changed?'error':'ok');
-}
-function lmDeleteSaleDraft(){
-  const key=lmDraftKey(),draft=lmLoadDraft();if(!key||!draft||state.saleBusy||lmPendingSale()||!window.confirm('¿Quitar el pedido guardado de este dispositivo?'))return;
-  try{localStorage.removeItem(key)}catch{return toast('No se pudo quitar el pedido guardado.','error')}
-  if(state.activeDraftId===draft.id)state.activeDraftId=null;
-  renderView();toast('Pedido guardado eliminado. No se modificó el stock.');
-}
 function addCart(id){if(state.saleBusy||lmPendingSale())return toast('Revisa primero la venta pendiente.','error');const d=inv(branch(),id);if(d.stock<1)return toast('Producto sin stock','error');state.cart[id]=Math.min((state.cart[id]||0)+1,d.stock);renderView()}
 function changeQty(id,n){if(state.saleBusy||lmPendingSale())return;state.cart[id]=(state.cart[id]||0)+n;if(state.cart[id]<=0)delete state.cart[id];else state.cart[id]=Math.min(state.cart[id],inv(branch(),id).stock);renderView()}
 function lmSalePrice(d){return state.salePriceType==='wholesale'?num(d.wholesale_price):num(d.price)}
@@ -405,11 +350,11 @@ async function completeSale(){
   if(!existing&&(!entries.length||entries.some(([id,q])=>q>inv(branch(),id).stock||!lmSalePrice(inv(branch(),id)))))return toast('Revisa stock y precio antes de vender','error');
   let request=existing;
   if(!request){
-    request={p_request_id:crypto.randomUUID(),p_items:entries.map(([product_id,quantity])=>({product_id,quantity,expected_price:lmSalePrice(inv(branch(),product_id)).toFixed(2)})),p_customer:state.saleCustomer.trim()||null,p_method:state.salePayment,p_price_type:state.salePriceType};
+    request={p_request_id:crypto.randomUUID(),p_items:entries.map(([product_id,quantity])=>({product_id,quantity,expected_price:lmSalePrice(inv(branch(),product_id)).toFixed(2)})),p_customer:state.saleCustomer.trim()||null,p_method:'other',p_price_type:state.salePriceType};
     try{sessionStorage.setItem(lmPendingKey(),JSON.stringify(request))}catch{return toast('No se puede guardar un reintento seguro en este navegador','error')}
   }
   state.saleBusy=true;
-  const key=lmPendingKey(),draftKey=lmDraftKey(),activeDraft=state.activeDraftId,button=byId('lmSaleSubmit');if(button)button.disabled=true;
+  const key=lmPendingKey(),button=byId('lmSaleSubmit');if(button)button.disabled=true;
   try{
     const {data,error}=await db.rpc('lm_record_sale',request);
     if(error){
@@ -420,8 +365,7 @@ async function completeSale(){
     if(!data?.id)return toast('Sin confirmación de servidor. Reintenta la misma venta.','error');
     sessionStorage.removeItem(key);
     if(key!==lmPendingKey())return;
-    if(draftKey&&activeDraft&&lmLoadDraft()?.id===activeDraft){try{localStorage.removeItem(draftKey)}catch{}}
-    state.cart={};state.saleCartOpen=false;state.saleCustomer='';state.activeDraftId=null;
+    state.cart={};state.saleCartOpen=false;state.saleCustomer='';
     await Promise.all([loadInventory(),loadSales(),loadImports()]);
     if(key!==lmPendingKey())return;
     state.lastSaleReceipt=data;toast('Venta registrada. El recibo es opcional.');
@@ -476,7 +420,7 @@ function openSaleReceipt(r){
   const rows=['IMPORTADORA L&M · RECIBO DE VENTA','N.º '+r.id,...(r.voided_at?['VENTA ANULADA','No acredita una venta vigente. Motivo: '+(r.void_reason||'No indicado')]:[]),date+' · '+r.branch,r.customer?'Cliente: '+r.customer:'Cliente: no indicado',
     'Precio: '+({retail:'Unitario',wholesale:'Por mayor'}[r.price_type]||'No indicado'),
     ...(r.items||[]).map(i=>i.quantity+' × '+i.label+' · '+money(i.price)+' / u. · '+money(Number(i.price)*i.quantity)),
-    'Descuento: '+money(r.discount),'Total: '+money(r.total),'Forma de pago: '+(names[r.payment]||'Otro'),
+    'Descuento: '+money(r.discount),'Total: '+money(r.total),...(r.payment&&r.payment!=='other'?['Forma de pago: '+(names[r.payment]||'Otro')]:[]),
     'Recibo comercial, no es factura fiscal.'];
   byId('modal').innerHTML='<div class="modalback"><div class="modal"><div class="modalhead"><h3>Recibo de venta</h3><button class="close" onclick="closeModal()">×</button></div><div id="lmReceiptText" style="white-space:pre-wrap" aria-label="Detalle del recibo"></div><button class="btn primary block" id="lmReceiptPdf">Descargar PDF</button><button class="btn secondary block" type="button" id="lmReceiptShare" hidden>Compartir PDF</button><button class="btn danger block" type="button" id="lmVoidReceipt" hidden>Anular venta</button></div></div>';
   byId('lmReceiptText').textContent=rows.join('\n');
@@ -786,5 +730,5 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmSaveSaleDraft,lmRestoreSaleDraft,lmDeleteSaleDraft,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
