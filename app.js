@@ -70,7 +70,7 @@ async function loadImports(){
 }
 
 function authScreen(){app.innerHTML=`<main class="authWrap lm-access-page"><div class="authCard"><section class="authBrand lm-login-brand"><img class="lm-login-logo" src="icons/icon-lm.svg" width="160" height="160" alt="L&amp;M Importadora"></section><section class="authForm"><div class="authTabs"><button type="button" class="active" id="loginTab" onclick="showLogin()">Ingresar</button><button type="button" id="signupTab" onclick="showSignup()">Crear cuenta</button></div><div id="authBody">${loginForm()}</div></section></div></main>`}
-function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><button class="btn primary block" onclick="signIn()">Ingresar</button><button class="btn secondary block" type="button" onclick="lmOpenRecovery()">Olvidé mi contraseña</button>`}
+function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><div id="lmLoginFeedback" role="status" aria-live="polite"></div><button id="lmLoginSubmit" type="button" class="btn primary block" onclick="signIn()">Ingresar</button><button class="btn secondary block" type="button" onclick="lmOpenRecovery()">Olvidé mi contraseña</button>`}
 function signupForm(){return `<h2>Crea tu propio acceso</h2><form id="lmSignupForm" onsubmit="return signUp(event)" novalidate>
 <div class="field"><label for="requestName">Tu nombre</label><input id="requestName" name="name" maxlength="120" autocomplete="name" required></div>
 <div class="field"><label for="requestCity">Tu sucursal</label><select id="requestCity" name="branch" required><option value="">Selecciona una ciudad</option>${state.branches.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select><button type="button" class="btn secondary" onclick="lmReloadSignupCities()" id="lmReloadCities" ${state.branches.length?'hidden':''}>Volver a cargar ciudades</button></div>
@@ -80,7 +80,26 @@ function signupForm(){return `<h2>Crea tu propio acceso</h2><form id="lmSignupFo
 <div id="lmSignupFeedback" role="status" aria-live="polite" tabindex="-1"></div><button id="lmSignupSubmit" type="submit" class="btn primary block">Crear mi cuenta</button></form>`}
 function showLogin(){byId('authBody').innerHTML=loginForm();byId('loginTab').classList.add('active');byId('signupTab').classList.remove('active')}
 function showSignup(){byId('authBody').innerHTML=signupForm();byId('signupTab').classList.add('active');byId('loginTab').classList.remove('active')}
-async function signIn(){const email=byId('email').value.trim(),password=byId('password').value;if(!email||!password)return toast('Completa correo y contraseña','error');const {error}=await db.auth.signInWithPassword({email,password});if(error)toast(error.message,'error')}
+async function signIn(){
+ const button=byId('lmLoginSubmit'),note=byId('lmLoginFeedback');
+ if(!button||button.disabled)return;
+ const email=byId('email').value.trim(),password=byId('password').value;
+ if(!email||!password){note.textContent='Completa correo y contraseña.';return}
+ button.disabled=true;button.textContent='Ingresando…';note.textContent='';
+ let signedIn=false;
+ try{
+   const {data,error}=await db.auth.signInWithPassword({email,password});
+   if(error||!data?.session){note.textContent=error?.code==='invalid_credentials'?'Revisa tu correo y contraseña.':'No se pudo iniciar sesión. Intenta nuevamente.';return}
+   signedIn=true;
+   note.textContent='Sesión iniciada. Abriendo tu cuenta…';
+   setTimeout(()=>{
+     if(!button.isConnected)return;
+     note.textContent='La sesión se inició, pero no se pudo abrir el panel. Vuelve a cargar la página.';
+     button.disabled=false;button.textContent='Ingresar';
+   },10000);
+ }catch{note.textContent='No se pudo abrir la sesión. Intenta nuevamente.'}
+ finally{if(!signedIn){button.disabled=false;button.textContent='Ingresar'}}
+}
 function lmSignupNotice(form,message,error=false,field){
  const note=form.querySelector('#lmSignupFeedback');if(!note)return;
  note.textContent=message;

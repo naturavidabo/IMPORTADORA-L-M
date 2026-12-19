@@ -3,11 +3,32 @@
   const cfg=window.LM_CONFIG||{};
   if(!window.supabase||!cfg.SUPABASE_URL||!cfg.SUPABASE_PUBLISHABLE_KEY)return;
   const originalCreate=window.supabase.createClient.bind(window.supabase);
+  // Keep this tab working if the browser refuses persistent storage.
+  const memory=new Map();
+  let volatile=false;
+  const storage={
+    getItem(key){
+      if(!volatile)try{
+        const value=window.localStorage.getItem(key);
+        if(value===null)memory.delete(key);else memory.set(key,value);
+        return value;
+      }catch{volatile=true}
+      return memory.get(key)??null;
+    },
+    setItem(key,value){
+      memory.set(key,value);
+      if(!volatile)try{window.localStorage.setItem(key,value)}catch{volatile=true}
+    },
+    removeItem(key){
+      memory.delete(key);
+      if(!volatile)try{window.localStorage.removeItem(key)}catch{volatile=true}
+    }
+  };
   const authOptions={
     persistSession:true,
     autoRefreshToken:true,
     detectSessionInUrl:true,
-    storage:window.localStorage
+    storage
   };
   const fragment=new URLSearchParams(location.hash.slice(1));
   const hint=fragment.get('type')==='recovery'||(fragment.has('error_code')&&fragment.has('error_description'));
@@ -56,10 +77,10 @@
   shared.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'&&session){window.LM_RECOVERY.active=true;window.LM_RECOVERY.checking=false;window.LM_RECOVERY.ready=true;window.dispatchEvent(new Event('lm:recovery'));}
     if(session){
-      localStorage.setItem('lm_session_present','1');
-      localStorage.setItem('lm_last_session_event',event||'SESSION');
+      storage.setItem('lm_session_present','1');
+      storage.setItem('lm_last_session_event',event||'SESSION');
     }else if(event==='SIGNED_OUT'){
-      localStorage.removeItem('lm_session_present');
+      storage.removeItem('lm_session_present');
     }
   });
 })();
