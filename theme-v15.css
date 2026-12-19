@@ -51,3 +51,22 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
 
 .authTabs button{background:var(--lm-paper)!important;color:var(--lm-muted)!important;border-color:var(--lm-line)!important}
 .authTabs button.active{background:var(--lm-neutral)!important;color:var(--lm-ink)!important;border-color:#8c8880!important;box-shadow:none!important}
+
+/* L&M 1.6.7 · Acciones diarias y venta móvil. */
+.lm-ux-details{margin:12px 0;padding:12px;border:1px solid var(--lm-line);border-radius:14px;background:var(--lm-paper);color:var(--lm-ink)}
+.lm-ux-details summary{cursor:pointer;font-weight:700}
+.lm-ux-details[open] summary{margin-bottom:12px}
+.lm-add-product{min-height:40px}
+.lm-add-product:disabled{opacity:.55;cursor:not-allowed}
+.lm-cart-dock{display:none}
+#lmSaleCart{scroll-margin-top:5.75rem}
+@media(max-width:760px){
+  #content:has(.lm-cart-dock){padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+  .lm-cart-dock{display:block;position:fixed;right:12px;left:12px;bottom:calc(83px + env(safe-area-inset-bottom,0px));z-index:30}
+  .lm-cart-dock .btn{display:flex;justify-content:space-between;align-items:center;gap:.55rem;width:100%;min-height:46px}
+  .lm-cart-dock .btn strong{white-space:nowrap}
+  .lm-sale-product{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+  .lm-sale-product .lm-add-product{grid-column:2 / -1;justify-self:end}
+  .lm-sale-product .info{min-width:0;overflow-wrap:anywhere}
+  #lmSaleCart{position:static}
+}

@@ -34,33 +34,12 @@ function decoratePlaceholders(){
  });
 }
 
-function quickCard(action,icon,title,sub){return `<button class="lmQuickAction" onclick="lmQuick('${action}')">${iconWrap(icon)}<b>${title}</b><small>${sub}</small></button>`}
-function injectQuickActions(){
- const content=document.getElementById('content');if(!content)return;
- const title=content.querySelector('.hero h1')?.textContent?.trim()||'';
- if(!title.startsWith('Hola,')){document.getElementById('lmQuickWrap')?.remove();return}
- if(document.getElementById('lmQuickWrap'))return;
- const hero=content.querySelector('.hero');if(!hero)return;
- const wrap=document.createElement('section');wrap.id='lmQuickWrap';wrap.className='lmQuickWrap';
- wrap.innerHTML=`<div class="lmQuickTitle"><strong>Accesos rápidos</strong><small>Todo lo importante a un toque</small></div><div class="lmQuickGrid">${quickCard('sale','cart','Nueva venta','Registrar una venta ahora')}${quickCard('product','plus','Nuevo producto','Agregar al inventario')}${quickCard('import','import','Importación','Registrar nueva llegada')}${quickCard('catalog','catalog','Catálogo PDF','Preparar catálogo comercial')}${quickCard('network','network','Red L&M','Stocks y solicitudes')}</div>`;
- hero.insertAdjacentElement('afterend',wrap);
-}
-
-function enhanceSales(){
- const content=document.getElementById('content');if(!content)return;
- const title=content.querySelector('.hero h1')?.textContent?.trim()||'';
- if(title!=='Nueva venta')return;
- const grid=content.querySelector('.grid2');if(grid){grid.classList.add('sales-layout');const cart=grid.querySelector('aside.card');if(cart)cart.classList.add('sale-cart')}
- if(!content.querySelector('.lmSaleSteps')){
-   const hero=content.querySelector('.hero');if(hero){const steps=document.createElement('div');steps.className='lmSaleSteps';steps.innerHTML='<span class="lmSaleStep"><i>1</i>Elegir productos</span><span class="lmSaleStep"><i>2</i>Revisar carrito</span><span class="lmSaleStep"><i>3</i>Cliente y pago</span><span class="lmSaleStep"><i>4</i>Confirmar</span>';hero.insertAdjacentElement('afterend',steps)}
- }
-}
-
 function ensureFab(){
  const hasNav=!!document.querySelector('nav');
  const auth=!!document.querySelector('.authWrap');
+ const sale=!!document.querySelector('.lm-sales-view');
  let fab=document.getElementById('lmFab');
- if(!hasNav||auth){fab?.remove();document.getElementById('lmActionSheetBack')?.remove();return}
+ if(!hasNav||auth||sale){fab?.remove();document.getElementById('lmActionSheetBack')?.remove();return}
  if(fab)return;
  fab=document.createElement('button');fab.id='lmFab';fab.className='lmFab';fab.type='button';fab.setAttribute('aria-label','Acciones rápidas');fab.textContent='+';fab.onclick=toggleLmActions;document.body.appendChild(fab);
 }
@@ -85,7 +64,7 @@ function lmQuick(action){
 }
 
 let scheduled=false;
-function enhance(){scheduled=false;decorateNav();decoratePlaceholders();injectQuickActions();enhanceSales();ensureFab()}
+function enhance(){scheduled=false;decorateNav();decoratePlaceholders();ensureFab()}
 function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(enhance)}
 new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('DOMContentLoaded',schedule);setTimeout(schedule,400);setTimeout(schedule,1200);
