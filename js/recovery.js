@@ -3,6 +3,7 @@
  const el=id=>document.getElementById(id);
  const auth=window.LM_DB.auth;
  const recovery=window.LM_RECOVERY;
+ let passwordAuth=auth;
  const redirectTo='https://naturavidabo.github.io/IMPORTADORA-L-M/';
  const message=(id,text,error=false)=>{
    const node=el(id);if(!node)return;
@@ -27,17 +28,25 @@
      verifying=true;button.disabled=true;
      recovery.active=true;recovery.checking=true;recovery.ready=false;
      try{
-       const {data,error}=await auth.verifyOtp({email,token,type:'recovery'});
-       if(error||!data?.session){
-         recovery.checking=false;
-         message('lmCodeFeedback',error?.status===429?'Demasiados intentos. Espera antes de volver a probar.':'Código incorrecto o vencido. Revisa el correo más reciente.',true);
+       let verified;
+       try{
+         const singleUseAuth=window.lmCreateRecoveryAuth();
+         const {data,error}=await singleUseAuth.verifyOtp({email,token,type:'recovery'});
+         if(error||!data?.session?.user){
+           recovery.active=false;recovery.checking=false;
+           message('lmCodeFeedback',error?.status===429?'Demasiados intentos. Espera antes de volver a probar.':'Código incorrecto o vencido. Revisa el correo más reciente.',true);
+           return;
+         }
+         verified=singleUseAuth;
+       }catch{
+         recovery.active=false;recovery.checking=false;
+         message('lmCodeFeedback','No se pudo confirmar el resultado del código. Espera un momento antes de volver a intentarlo.',true);
          return;
        }
-       recovery.checking=false;recovery.ready=true;
-       renderRecovery();
-     }catch{
-       recovery.checking=false;
-       message('lmCodeFeedback','No se pudo verificar el código. Revisa tu conexión.',true);
+       passwordAuth=verified;recovery.checking=false;recovery.ready=true;
+       try{renderRecovery()}catch{
+         message('lmCodeFeedback','El código se aceptó, pero no pude abrir la pantalla. No solicites otro todavía.',true);
+       }
      }finally{verifying=false;button.disabled=false}
    };
  }
@@ -66,9 +75,9 @@
  }
  async function finish(changed){
    try{
-     const {error}=await auth.signOut({scope:'local'});
+     const {error}=await passwordAuth.signOut({scope:'local'});
      if(error){message('lmResetFeedback',changed?'Contraseña actualizada. Cierra esta pestaña antes de volver a ingresar.':'No se pudo cerrar la sesión.',true);return;}
-     recovery.active=false;recovery.ready=false;
+     passwordAuth=auth;recovery.active=false;recovery.ready=false;
      state.session=null;state.user=null;state.profile=null;
      authScreen();
      if(changed){
@@ -94,7 +103,7 @@
      if(password.length<8||password!==confirm){message('lmResetFeedback','Usa al menos 8 caracteres y confirma la misma contraseña.',true);return;}
      button.disabled=true;
      try{
-       const {error}=await auth.updateUser({password});
+       const {error}=await passwordAuth.updateUser({password});
        if(error){message('lmResetFeedback',error.code==='same_password'?'Usa una contraseña distinta de la anterior.':'No se pudo guardar. Si el enlace venció, solicita otro.',true);return;}
        await finish(true);
      }catch{message('lmResetFeedback','No se pudo conectar para cambiar la contraseña.',true)}

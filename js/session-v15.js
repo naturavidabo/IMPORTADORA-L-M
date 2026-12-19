@@ -14,6 +14,15 @@
   window.LM_RECOVERY={active:hint,checking:hint,ready:false};
   const shared=originalCreate(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY,{auth:authOptions});
   window.LM_DB=shared;
+  // A recovery code must not create a normal, persistent app session.
+  // Keep this client separate from app listeners and browser storage.
+  window.lmCreateRecoveryAuth=()=>{
+    const isolated=originalCreate(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY,{
+      auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'lm-recovery-ephemeral'}
+    });
+    return isolated.auth;
+  };
+
 
   /* Evita tener dos clientes Auth compitiendo por la misma sesión. */
   window.supabase.createClient=(url,key,options={})=>{
