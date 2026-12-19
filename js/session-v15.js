@@ -3,27 +3,76 @@
   const cfg=window.LM_CONFIG||{};
   if(!window.supabase||!cfg.SUPABASE_URL||!cfg.SUPABASE_PUBLISHABLE_KEY)return;
   const originalCreate=window.supabase.createClient.bind(window.supabase);
-  // Keep this tab working if the browser refuses persistent storage.
-  const memory=new Map();
-  let volatile=false;
+  // Prefer the original store. If it is blocked, use a persistent
+  // same-origin database before falling back to the current tab.
+  const memory=new Map(),failed=new Set();
+  const storeName='auth';
+  let idb;
+  let storageMode='none';
+  const openDb=()=>idb??=new Promise((resolve,reject)=>{
+    let request;
+    try{request=window.indexedDB.open('lm-importadora-auth-v1',1)}
+    catch(error){reject(error);return}
+    const timeout=setTimeout(()=>reject(new Error('Auth storage unavailable')),1200);
+    request.onupgradeneeded=()=>request.result.createObjectStore(storeName);
+    request.onsuccess=()=>{clearTimeout(timeout);resolve(request.result)};
+    request.onerror=request.onblocked=()=>{clearTimeout(timeout);reject(request.error||new Error('Auth storage unavailable'))};
+  });
+  async function dbOp(operation,key,value){
+    const database=await openDb();
+    return new Promise((resolve,reject)=>{
+      const reading=operation==='getItem';
+      const tx=database.transaction(storeName,reading?'readonly':'readwrite'),store=tx.objectStore(storeName);
+      const req=reading?store.get(key):operation==='setItem'?store.put(value,key):store.delete(key);
+      tx.oncomplete=()=>resolve(req.result??null);
+      tx.onabort=tx.onerror=()=>reject(tx.error||new Error('Auth storage operation failed'));
+    });
+  }
+  const backends=[
+    ['local',async (op,key,value)=>window.localStorage[op](key,value)],
+    ['device',dbOp],
+    ['tab',async (op,key,value)=>window.sessionStorage[op](key,value)]
+  ];
+  const safeKey=key=>'lm-importadora:'+key;
   const storage={
-    getItem(key){
-      if(!volatile)try{
-        const value=window.localStorage.getItem(key);
-        if(value===null)memory.delete(key);else memory.set(key,value);
-        return value;
-      }catch{volatile=true}
-      return memory.get(key)??null;
+    async getItem(key){
+      const previous=memory.get(key);
+      for(const [mode,method] of backends){
+        if(failed.has(mode))continue;
+        try{
+          const value=await method('getItem',mode==='local'?key:safeKey(key));
+          if(value!==null){memory.set(key,value);return value}
+        }catch{failed.add(mode)}
+      }
+      return storageMode==='memory' ? previous??null : null;
     },
-    setItem(key,value){
+    async setItem(key,value){
       memory.set(key,value);
-      if(!volatile)try{window.localStorage.setItem(key,value)}catch{volatile=true}
+      for(const [mode,method] of backends){
+        if(failed.has(mode))continue;
+        try{
+          await method('setItem',mode==='local'?key:safeKey(key),value);
+          storageMode=mode;
+          // Clear a copy left by an earlier storage fallback.
+          for(const [other,remove] of backends){
+            if(other===mode||failed.has(other)||(!idb&&other==='device'))continue;
+            try{await remove('removeItem',other==='local'?key:safeKey(key))}
+            catch{failed.add(other)}
+          }
+          return;
+        }catch{failed.add(mode)}
+      }
+      storageMode='memory';
     },
-    removeItem(key){
+    async removeItem(key){
       memory.delete(key);
-      if(!volatile)try{window.localStorage.removeItem(key)}catch{volatile=true}
+      for(const [mode,method] of backends){
+        try{await method('removeItem',mode==='local'?key:safeKey(key))}
+        catch{failed.add(mode)}
+      }
     }
   };
+  window.lmSessionStorageMode=()=>storageMode;
   const authOptions={
     persistSession:true,
     autoRefreshToken:true,
@@ -76,11 +125,6 @@
 
   shared.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'&&session){window.LM_RECOVERY.active=true;window.LM_RECOVERY.checking=false;window.LM_RECOVERY.ready=true;window.dispatchEvent(new Event('lm:recovery'));}
-    if(session){
-      storage.setItem('lm_session_present','1');
-      storage.setItem('lm_last_session_event',event||'SESSION');
-    }else if(event==='SIGNED_OUT'){
-      storage.removeItem('lm_session_present');
-    }
+
   });
 })();
