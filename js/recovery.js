@@ -14,7 +14,7 @@
    return el('authBody');
  }
  function openCodeEntry(email){
-   form().innerHTML='<h2>Verifica tu correo</h2><form id="lmCodeForm"><p>Escribe el código de 6 dígitos del mensaje más reciente. Si el correo solo trae un enlace, todavía puedes usarlo.</p><div class="field"><label for="lmRecoveryCode">Código de recuperación</label><input id="lmRecoveryCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><div id="lmCodeFeedback" role="status" aria-live="polite"></div><button type="submit" class="btn primary block" id="lmVerifyCode">Verificar código</button><button type="button" class="btn secondary block" id="lmDifferentEmail">Volver</button></form>';
+   form().innerHTML='<h2>Verifica tu correo</h2><form id="lmCodeForm"><p>Escribe el código completo del correo más reciente, sin quitar ningún dígito.</p><div class="field"><label for="lmRecoveryCode">Código de recuperación</label><input id="lmRecoveryCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}|[0-9]{8}" maxlength="8" title="Código completo de 6 u 8 dígitos" required></div><div id="lmCodeFeedback" role="status" aria-live="polite"></div><button type="submit" class="btn primary block" id="lmVerifyCode">Verificar código</button><button type="button" class="btn secondary block" id="lmDifferentEmail">Volver</button></form>';
    const input=el('lmRecoveryCode');
    input.focus();
    let verifying=false;
@@ -22,7 +22,8 @@
    el('lmCodeForm').onsubmit=async e=>{
      e.preventDefault();
      const token=input.value.trim(),button=el('lmVerifyCode');
-     if(verifying||!/^[0-9]{6}$/.test(token))return;
+     if(verifying)return;
+     if(!/^(?:[0-9]{6}|[0-9]{8})$/.test(token)){message('lmCodeFeedback','Ingresa el código completo del correo más reciente.',true);return;}
      verifying=true;button.disabled=true;
      recovery.active=true;recovery.checking=true;recovery.ready=false;
      try{
@@ -42,8 +43,13 @@
  }
  function openRecovery(prefill=''){
    const email=(typeof prefill==='string'&&prefill)||el('email')?.value?.trim()||'';
-   form().innerHTML='<h2>Recupera tu contraseña</h2><form id="lmRecoveryRequest"><div class="field"><label for="lmRecoveryEmail">Correo de tu cuenta</label><input id="lmRecoveryEmail" type="email" autocomplete="email" required maxlength="254"></div><div id="lmRecoveryFeedback" role="status" aria-live="polite"></div><button id="lmRecoverySend" type="submit" class="btn primary block">Enviar correo de recuperación</button><button id="lmRecoveryBack" type="button" class="btn secondary block">Volver a Ingresar</button></form>';
+   form().innerHTML='<h2>Recupera tu contraseña</h2><form id="lmRecoveryRequest"><div class="field"><label for="lmRecoveryEmail">Correo de tu cuenta</label><input id="lmRecoveryEmail" type="email" autocomplete="email" required maxlength="254"></div><div id="lmRecoveryFeedback" role="status" aria-live="polite"></div><button id="lmRecoverySend" type="submit" class="btn primary block">Enviar correo de recuperación</button><button id="lmRecoveryUseCode" type="button" class="btn secondary block">Ya tengo un código</button><button id="lmRecoveryBack" type="button" class="btn secondary block">Volver a Ingresar</button></form>';
    const input=el('lmRecoveryEmail');input.value=email;input.focus();
+   el('lmRecoveryUseCode').onclick=()=>{
+     const value=input.value.trim();
+     if(!value||!input.validity.valid){message('lmRecoveryFeedback','Escribe primero el correo de tu cuenta.',true);input.focus();return;}
+     openCodeEntry(value);
+   };
    el('lmRecoveryBack').onclick=()=>{if(recovery.active){void finish(false)}else showLogin()};
    el('lmRecoveryRequest').onsubmit=async e=>{
      e.preventDefault();
