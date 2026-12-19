@@ -116,3 +116,25 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
 .lm-draft-discard{min-height:40px;background:none;border:0;color:var(--lm-muted);text-decoration:underline;cursor:pointer}
 
 #lmVoidReceipt[hidden]{display:none!important}
+
+/* En celular se eligen productos antes de revisar el cobro. */
+@media(max-width:760px){
+  .lm-sales-view > aside.sale-cart{order:1;scroll-margin-top:90px}
+  .lm-sales-view .lm-sale-product .lm-add-product{min-height:44px}
+}
+.lm-sales-view .lm-sale-product{grid-template-columns:64px minmax(0,1fr) auto}
+.lm-sales-view .lm-sale-product .thumb{width:64px;height:64px}
+.lm-sales-view .lm-sale-product .lm-add-product{grid-column:3;min-height:44px;justify-self:stretch}
+.lm-sale-prices{display:grid;gap:4px;text-align:right}
+.lm-sale-prices small{display:block;white-space:nowrap}
+.lm-sale-prices b{display:block}
+.lm-sales-specs{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.lm-sale-price-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.lm-sale-price-options .btn{min-height:44px;border:1px solid #ad9b74;color:#42341e;background:#fffaf1}
+.lm-sale-price-options .btn[aria-pressed="true"]{background:#ebd59e;border-color:#866528;font-weight:800}
+@media(max-width:360px){
+ .lm-sales-view .lm-sale-product{grid-template-columns:48px minmax(0,1fr) auto}
+ .lm-sales-view .lm-sale-product .thumb{width:48px;height:48px}
+}
+#lmPhotoStatus:not(:empty){margin:8px 0;color:var(--lm-ink);font-size:13px}
+.photoSlot:focus-within{outline:2px solid #866528;outline-offset:2px}
