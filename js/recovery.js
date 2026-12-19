@@ -1,0 +1,74 @@
+/* Recuperación de una cuenta existente: correo, enlace de Supabase y cambio de clave. */
+(()=>{
+ const el=id=>document.getElementById(id);
+ const auth=window.LM_DB.auth;
+ const recovery=window.LM_RECOVERY;
+ const redirectTo='https://naturavidabo.github.io/IMPORTADORA-L-M/';
+ const message=(id,text,error=false)=>{
+   const node=el(id);if(!node)return;
+   node.textContent=text;node.className=error?'notice lm-signup-error':'notice';
+   node.setAttribute('role',error?'alert':'status');
+ };
+ function form(){
+   if(!el('authBody'))authScreen();
+   return el('authBody');
+ }
+ function openRecovery(){
+   const email=el('email')?.value?.trim()||'';
+   form().innerHTML='<h2>Recupera tu contraseña</h2><form id="lmRecoveryRequest"><div class="field"><label for="lmRecoveryEmail">Correo de tu cuenta</label><input id="lmRecoveryEmail" type="email" autocomplete="email" required maxlength="254"></div><div id="lmRecoveryFeedback" role="status" aria-live="polite"></div><button id="lmRecoverySend" type="submit" class="btn primary block">Enviar enlace</button><button id="lmRecoveryBack" type="button" class="btn secondary block">Volver a Ingresar</button></form>';
+   const input=el('lmRecoveryEmail');input.value=email;input.focus();
+   el('lmRecoveryBack').onclick=()=>{if(recovery.active){void finish(false)}else showLogin()};
+   el('lmRecoveryRequest').onsubmit=async e=>{
+     e.preventDefault();
+     const button=el('lmRecoverySend'),value=input.value.trim();
+     if(button.disabled||!value||!input.validity.valid)return;
+     button.disabled=true;button.textContent='Solicitando…';
+     try{
+       const {error}=await auth.resetPasswordForEmail(value,{redirectTo});
+       if(error){message('lmRecoveryFeedback',error.status===429?'Se alcanzó el límite de envíos. Espera antes de volver a pedirlo.':'Supabase no aceptó el envío. Intenta más tarde.',true);return;}
+       message('lmRecoveryFeedback','Si el correo está registrado, revisa Recibidos y Spam para abrir el enlace.');
+     }catch{message('lmRecoveryFeedback','No se pudo contactar al servicio. Revisa tu conexión.',true)}
+     finally{button.disabled=false;button.textContent='Enviar enlace'}
+   };
+ }
+ async function finish(changed){
+   try{
+     const {error}=await auth.signOut({scope:'local'});
+     if(error){message('lmResetFeedback',changed?'Contraseña actualizada. Cierra esta pestaña antes de volver a ingresar.':'No se pudo cerrar la sesión.',true);return;}
+     recovery.active=false;recovery.ready=false;
+     window.state.session=null;window.state.user=null;window.state.profile=null;
+     authScreen();
+     if(changed){
+       const note=document.createElement('p');note.className='notice';note.setAttribute('role','status');note.textContent='Contraseña actualizada. Ingresa con la nueva.';
+       el('authBody').prepend(note);
+     }
+   }catch{message('lmResetFeedback','No se pudo cerrar la sesión de recuperación.',true)}
+ }
+ function renderRecovery(){
+   if(!recovery.active||(recovery.ready&&el('lmResetForm')))return;
+   const body=form();
+   if(!recovery.ready){
+     body.innerHTML=recovery.checking?'<p class="notice">Verificando el enlace…</p>':'<p class="notice">El enlace no se pudo verificar o ya venció.</p><button type="button" class="btn primary block" id="lmRecoveryAgain">Pedir otro enlace</button>';
+     if(el('lmRecoveryAgain'))el('lmRecoveryAgain').onclick=openRecovery;
+     return;
+   }
+   body.innerHTML='<h2>Elige tu contraseña nueva</h2><form id="lmResetForm"><div class="field"><label for="lmNewPassword">Contraseña nueva (mínimo 8 caracteres)</label><input id="lmNewPassword" type="password" autocomplete="new-password" minlength="8" required></div><div class="field"><label for="lmConfirmNewPassword">Repite la contraseña</label><input id="lmConfirmNewPassword" type="password" autocomplete="new-password" minlength="8" required></div><div id="lmResetFeedback" role="status" aria-live="polite"></div><button type="submit" class="btn primary block" id="lmResetApply">Guardar contraseña</button><button type="button" class="btn secondary block" id="lmResetCancel">Cancelar</button></form>';
+   el('lmResetCancel').onclick=()=>{void finish(false)};
+   el('lmResetForm').onsubmit=async e=>{
+     e.preventDefault();
+     const button=el('lmResetApply'),password=el('lmNewPassword').value,confirm=el('lmConfirmNewPassword').value;
+     if(!recovery.ready||button.disabled)return;
+     if(password.length<8||password!==confirm){message('lmResetFeedback','Usa al menos 8 caracteres y confirma la misma contraseña.',true);return;}
+     button.disabled=true;
+     try{
+       const {error}=await auth.updateUser({password});
+       if(error){message('lmResetFeedback',error.code==='same_password'?'Usa una contraseña distinta de la anterior.':'No se pudo guardar. Si el enlace venció, solicita otro.',true);return;}
+       await finish(true);
+     }catch{message('lmResetFeedback','No se pudo conectar para cambiar la contraseña.',true)}
+     finally{button.disabled=false}
+   };
+ }
+ window.lmOpenRecovery=openRecovery;window.lmRecoveryRender=renderRecovery;
+ window.addEventListener('lm:recovery',renderRecovery);
+ if(recovery.active)renderRecovery();
+})();

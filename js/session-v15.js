@@ -9,6 +9,9 @@
     detectSessionInUrl:true,
     storage:window.localStorage
   };
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  const hint=fragment.get('type')==='recovery'||(fragment.has('error_code')&&fragment.has('error_description'));
+  window.LM_RECOVERY={active:hint,checking:hint,ready:false};
   const shared=originalCreate(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY,{auth:authOptions});
   window.LM_DB=shared;
 
@@ -42,6 +45,7 @@
   setInterval(keepSessionAlive,4*60*1000);
 
   shared.auth.onAuthStateChange((event,session)=>{
+    if(event==='PASSWORD_RECOVERY'&&session){window.LM_RECOVERY.active=true;window.LM_RECOVERY.checking=false;window.LM_RECOVERY.ready=true;window.dispatchEvent(new Event('lm:recovery'));}
     if(session){
       localStorage.setItem('lm_session_present','1');
       localStorage.setItem('lm_last_session_event',event||'SESSION');

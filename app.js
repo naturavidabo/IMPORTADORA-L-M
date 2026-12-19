@@ -25,9 +25,11 @@ async function init(){
  const {data:{session}}=await db.auth.getSession();
  state.session=session;state.user=session?.user||null;
  await loadBranches();
- if(state.user){await loadProfile();if(state.profile)await loadAll();render()}
+ if(window.LM_RECOVERY?.active){window.LM_RECOVERY.checking=false;render()}
+ else if(state.user){await loadProfile();if(state.profile)await loadAll();render()}
  // No esperar operaciones de Supabase dentro de su callback de autenticación.
  db.auth.onAuthStateChange((event,s)=>{
+   if(event==='PASSWORD_RECOVERY'||window.LM_RECOVERY?.active)return;
    if(event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED')return;
    if((s?.user?.id||null)===(state.user?.id||null)&&event!=='SIGNED_OUT')return;
    setTimeout(async()=>{
@@ -68,7 +70,7 @@ async function loadImports(){
 }
 
 function authScreen(){app.innerHTML=`<main class="authWrap lm-access-page"><div class="authCard"><section class="authBrand lm-login-brand"><img class="lm-login-logo" src="icons/icon-lm.svg" width="160" height="160" alt="L&amp;M Importadora"></section><section class="authForm"><div class="authTabs"><button type="button" class="active" id="loginTab" onclick="showLogin()">Ingresar</button><button type="button" id="signupTab" onclick="showSignup()">Crear cuenta</button></div><div id="authBody">${loginForm()}</div></section></div></main>`}
-function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><button class="btn primary block" onclick="signIn()">Ingresar</button>`}
+function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><button class="btn primary block" onclick="signIn()">Ingresar</button><button class="btn secondary block" type="button" onclick="lmOpenRecovery()">Olvidé mi contraseña</button>`}
 function signupForm(){return `<h2>Crea tu propio acceso</h2><form id="lmSignupForm" onsubmit="return signUp(event)" novalidate>
 <div class="field"><label for="requestName">Tu nombre</label><input id="requestName" name="name" maxlength="120" autocomplete="name" required></div>
 <div class="field"><label for="requestCity">Tu sucursal</label><select id="requestCity" name="branch" required><option value="">Selecciona una ciudad</option>${state.branches.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select><button type="button" class="btn secondary" onclick="lmReloadSignupCities()" id="lmReloadCities" ${state.branches.length?'hidden':''}>Volver a cargar ciudades</button></div>
@@ -352,6 +354,6 @@ async function saveProduct(id=''){const product={name:byId('pname').value.trim()
  let productId=id;if(id){const source=state.products.find(x=>x.id===id);if(state.profile?.role==='admin'||source?.created_by===state.user.id){const {error}=await db.from('products').update(product).eq('id',id).select('id').single();if(error)return toast(error.message,'error')}}else{const {data,error}=await db.from('products').insert(product).select('id').single();if(error)return toast(error.message,'error');productId=data.id}const cost_origin=num(byId('porigin').value),logistics_cost=num(byId('plog').value),duty_cost=num(byId('pduty').value),other_cost=num(byId('pother').value),cost=cost_origin+logistics_cost+duty_cost+other_cost;const inventory={branch_id:branchId(),product_id:productId,stock:Math.floor(num(byId('pstock').value)),cost,cost_origin,logistics_cost,duty_cost,other_cost,price:num(byId('pprice').value),wholesale_price:num(byId('pwholesale').value),distributor_price:num(byId('pdistributor').value),lm_sell_expense:expense,lm_wholesale_min:minimum,lm_specs:byId('plmSpecs').value.trim(),lm_contents:byId('plmContents').value.trim(),lm_differences:byId('plmDifferences').value.trim(),catalog_included:byId('pcatalog').checked,updated_at:new Date().toISOString()};const {error:ierr}=await db.from('inventory').upsert(inventory,{onConflict:'branch_id,product_id'});if(ierr)return toast(ierr.message,'error');try{for(let i=1;i<=3;i++){const f=byId(`photo${i}`).files?.[0];if(f)await uploadProductImage(productId,f,i)}}catch(e){toast(`Producto guardado, pero una imagen falló: ${e.message}`,'error')}closeModal();await Promise.all([loadProducts(),loadInventory(),loadImages()]);toast('Producto guardado');renderView()}
 function closeModal(){if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
-function render(){if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
+function render(){if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
 Object.assign(window,{state,inv,branch,imgs,go,renderView,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
