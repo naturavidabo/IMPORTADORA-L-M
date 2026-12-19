@@ -99,14 +99,35 @@ function lmDownloadCatalog(c){
   a.href=url;a.download=c.name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-async function generateCatalogPDF(){const c=await buildCatalogPDF();if(c)lmDownloadCatalog(c)}
-async function shareCatalogPDF(){
-  const c=await buildCatalogPDF();if(!c)return;
-  const f=new File([c.blob],c.name,{type:'application/pdf'});
-  if(navigator.canShare?.({files:[f]})){
-    try{await navigator.share({files:[f],title:'Catálogo L&M Importadora'});return}catch(e){if(e.name==='AbortError')return}
-  }
-  lmDownloadCatalog(c);
+function lmCatalogSharePayload(c){
+  const file=new File([c.blob],c.name,{type:'application/pdf'});
+  return {files:[file],title:'Catálogo L&M Importadora'};
 }
-Object.assign(window,{generateCatalogPDF,shareCatalogPDF});
-
+function lmCanShareCatalog(payload){
+  try{return typeof navigator.share==='function'&&navigator.canShare?.(payload)===true}catch{return false}
+}
+async function generateCatalogPDF(){
+  const owner=state.user?.id, scope=branchId(), c=await buildCatalogPDF();
+  if(!c||state.user?.id!==owner||branchId()!==scope||state.view!=='Catálogo')return;
+  const modal=document.getElementById('modal');
+  if(!modal)return;
+  const payload=lmCatalogSharePayload(c);
+  modal.innerHTML='<div class="modalback"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="lmCatalogReadyTitle"><div class="modalhead"><h3 id="lmCatalogReadyTitle">Catálogo PDF listo</h3><button type="button" class="close" id="lmCatalogClose" aria-label="Cerrar">×</button></div><p id="lmCatalogName"></p><p id="lmCatalogHelp" aria-live="polite">Elige una app para compartir el archivo, o descárgalo.</p><div class="heroActions"><button type="button" class="btn primary" id="lmCatalogShare">Compartir PDF</button><button type="button" class="btn secondary" id="lmCatalogDownload">Descargar PDF</button></div></div></div>';
+  const get=id=>modal.querySelector('#'+id);
+  get('lmCatalogName').textContent=c.name;
+  const help=get('lmCatalogHelp'),share=get('lmCatalogShare');
+  get('lmCatalogClose').onclick=()=>closeModal();
+  const stillCurrent=()=>state.user?.id===owner&&branchId()===scope;
+  get('lmCatalogDownload').onclick=()=>{if(stillCurrent())lmDownloadCatalog(c);};
+  if(!lmCanShareCatalog(payload))help.textContent='Este navegador no comparte archivos directamente. Descargar te permite adjuntarlo en cualquier app.';
+  share.onclick=()=>{
+    if(!stillCurrent())return;
+    if(!lmCanShareCatalog(payload)){lmDownloadCatalog(c);return}
+    // Llamar en el clic, antes de esperar o regenerar: conserva el permiso de interacción del navegador.
+    try{Promise.resolve(navigator.share(payload)).catch(error=>{
+      if(error?.name!=='AbortError')help.textContent='No se abrió el menú para compartir. Puedes descargar el mismo PDF y adjuntarlo.';
+    })}catch{help.textContent='No se abrió el menú para compartir. Puedes descargar el mismo PDF y adjuntarlo.'}
+  };
+  share.focus();
+}
+Object.assign(window,{generateCatalogPDF});
