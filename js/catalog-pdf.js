@@ -66,17 +66,23 @@ async function buildCatalogPDF(){
     let omitted=0;
     for(const p of products){
       header();
-      doc.setFont('helvetica','bold');doc.setFontSize(18);
-      for(const line of doc.splitTextToSize(String(p.name||'Producto').slice(0,140),w-76)){doc.text(line,38,y);y+=22}
-      section('Presentación',p.variant||'Estándar');
-      section('Identificación',[p.sku,p.brand,p.model,p.category].filter(Boolean).join(' · '));
       const images=await Promise.all(p.photos.map(lmCatalogImage));omitted+=images.filter(x=>!x).length;
       const usable=images.filter(Boolean);
+      const photo=(im,x,top,boxW,boxH)=>{
+        const scale=Math.min(boxW/im.width,boxH/im.height),dw=im.width*scale,dh=im.height*scale;
+        doc.addImage(im.data,'JPEG',x+(boxW-dw)/2,top+(boxH-dh)/2,dw,dh,undefined,'FAST');
+      };
       if(usable.length){
-        const box=(w-98)/3;
-        usable.forEach((im,i)=>{const scale=Math.min(box/im.width,110/im.height);doc.addImage(im.data,'JPEG',38+i*(box+11)+(box-im.width*scale)/2,y,im.width*scale,im.height*scale,undefined,'FAST')});
-        y+=125;
+        doc.setFillColor(249,248,244);doc.roundedRect(38,y,w-76,235,8,8,'F');
+        photo(usable[0],50,y+8,w-100,219);y+=245;
+        if(usable.length>1){const box=(w-88)/2;usable.slice(1,3).forEach((im,i)=>photo(im,38+i*(box+12),y,box,76));y+=90}
       }
+      doc.setFont('helvetica','bold');doc.setFontSize(18);
+      for(const line of doc.splitTextToSize(String(p.name||'Producto').slice(0,140),w-76)){
+        if(y>h-50)header();doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(line,38,y);y+=22;
+      }
+      section('Presentación',p.variant||'Estándar');
+      section('Identificación',[p.sku,p.brand,p.model,p.category].filter(Boolean).join(' · '));
       section('Descripción',p.description);
       section('Características',p.specs);
       section('Qué incluye',p.contents);
@@ -103,3 +109,4 @@ async function shareCatalogPDF(){
   lmDownloadCatalog(c);
 }
 Object.assign(window,{generateCatalogPDF,shareCatalogPDF});
+

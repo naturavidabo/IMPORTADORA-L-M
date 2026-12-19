@@ -13,6 +13,8 @@ const CORE=[
   BASE+'theme-v141b.css',
   BASE+'theme-v15.css',
   BASE+'app.js',
+  BASE+'vendor/supabase-2.120.1.js',
+  BASE+'vendor/jspdf-4.2.1.min.js',
   BASE+'manifest.webmanifest',
   BASE+'js/config.js',
   BASE+'js/session-v15.js',

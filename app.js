@@ -20,8 +20,18 @@ function potentialProfit(){return state.products.reduce((a,p)=>{const d=inv(bran
 function activeProducts(){const q=state.search.trim().toLowerCase();return state.products.filter(p=>!q||[p.name,p.variant,p.code,p.description,p.category,p.brand,p.model].join(' ').toLowerCase().includes(q))}
 function toast(msg,type='ok'){let t=document.createElement('div');t.className=`toast ${type}`;t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 
-async function init(){const {data:{session}}=await db.auth.getSession();state.session=session;state.user=session?.user||null;await loadBranches();if(state.user){await loadProfile();if(state.profile)await loadAll()}db.auth.onAuthStateChange(async(_e,s)=>{state.session=s;state.user=s?.user||null;if(state.user){await loadProfile();if(state.profile)await loadAll()}else{state.profile=null;state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}render()});render()}
-async function loadBranches(){const {data}=await db.from('branches').select('id,name').eq('active',true).order('name');state.branches=data||[]}
+async function init(){render();const {data:{session}}=await db.auth.getSession();state.session=session;state.user=session?.user||null;await loadBranches();if(state.user){await loadProfile();if(state.profile)await loadAll()}db.auth.onAuthStateChange(async(_e,s)=>{state.session=s;state.user=s?.user||null;if(state.user){await loadProfile();if(state.profile)await loadAll()}else{state.profile=null;state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}render()});if(state.user)render()}
+async function loadBranches(){
+  const {data,error}=await db.from('branches').select('id,name').eq('active',true).order('name').abortSignal(AbortSignal.timeout(4500));
+  state.branches=data||[];
+  for(const id of ['requestCity','lmAccessBranch']){
+    const pick=byId(id);if(!pick)continue;
+    const previous=pick.value;
+    pick.replaceChildren(new Option(error?'No se pudieron cargar las ciudades':'Selecciona una ciudad',''));
+    state.branches.forEach(b=>pick.append(new Option(b.name,b.id)));
+    if(previous)pick.value=previous;
+  }
+}
 async function loadProfile(){const {data,error}=await db.from('profiles').select('id,display_name,role,branch_id,must_change_password,branches(name)').eq('id',state.user.id).maybeSingle();if(error)console.error(error);state.profile=data||null}
 async function loadAll(){await Promise.all([loadProducts(),loadInventory(),loadImages(),loadSales(),loadImports()])}
 async function loadProducts(){const {data,error}=await db.from('products').select('*').eq('active',true).order('created_at',{ascending:false});if(error)console.error(error);state.products=data||[]}
