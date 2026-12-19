@@ -1,6 +1,6 @@
 const CFG=window.LM_CONFIG||{};
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
-const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',salePayment:'cash',saleCustomer:'',activeDraftId:null,saleBusy:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
+const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',salePayment:'cash',saleCustomer:'',activeDraftId:null,saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
 const money=n=>`Bs ${Number(n||0).toFixed(2)}`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -41,7 +41,7 @@ async function init(){
    setTimeout(async()=>{
      state.session=s;state.user=s?.user||null;
      if(state.user){await loadProfile();if(state.profile)await loadAll()}
-     else{state.view='Ventas';state.profile=null;state.sales=[];state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.activeDraftId=null;state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}
+     else{state.view='Ventas';state.saleCartOpen=false;state.saleProductsUnavailable=false;state.profile=null;state.sales=[];state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.activeDraftId=null;state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}
      render();
    },0);
  });
@@ -60,7 +60,7 @@ async function loadBranches(){
 }
 async function loadProfile(){const {data,error}=await db.from('profiles').select('id,display_name,role,branch_id,must_change_password,branches(name)').eq('id',state.user.id).maybeSingle();if(error)console.error(error);state.profile=data||null}
 async function loadAll(){await Promise.all([loadProducts(),loadInventory(),loadImages(),loadSales(),loadImports()])}
-async function loadProducts(){const {data,error}=await db.from('products').select('*').eq('active',true).order('created_at',{ascending:false});if(error)console.error(error);state.products=data||[]}
+async function loadProducts(){const {data,error}=await db.from('products').select('*').eq('active',true).order('created_at',{ascending:false});if(error)console.error(error);state.saleProductsUnavailable=!!error;if(!error)state.products=data||[]}
 async function loadInventory(){if(!branchId())return;const {data,error}=await db.from('inventory').select('*').eq('branch_id',branchId());if(error)console.error(error);state.inventory=data||[]}
 async function loadImages(){const {data,error}=await db.from('product_images').select('*').order('sort_order');if(error)console.error(error);state.images=data||[]}
 async function loadSales(){if(!branchId())return;const {data,error}=await db.from('sales').select('*').eq('branch_id',branchId()).order('created_at',{ascending:false}).limit(100);if(error)console.error(error);state.sales=data||[]}
@@ -213,7 +213,7 @@ function shell(){
 }
 function go(v){
   if(!lmViews.includes(v))return;
-  state.view=v;state.search='';state.modal='';
+  state.view=v;state.search='';state.modal='';state.saleCartOpen=false;
   if(v==='Importaciones')state.lotHistory=false;
   shell();window.scrollTo?.(0,0);
 }
@@ -225,7 +225,14 @@ function lmMenuRow(label,sub,action){
 }
 function searchBox(){return `<div class="toolbar"><div class="search"><input id="lmProductSearch" type="search" aria-label="Buscar productos" placeholder="Buscar nombre, variante o código" value="${esc(state.search)}" oninput="lmUpdateProductSearch(this.value)"></div></div>`}
 function lmProductResults(mode,ps=activeProducts()){
-  if(ps.length)return ps.map(p=>mode==='sale'?lmSaleCatalogRow(p):productRow(p,mode)).join('');
+  if(ps.length){
+    if(mode!=='sale')return ps.map(p=>productRow(p,mode)).join('');
+    return [...ps].sort((a,b)=>Number(inv(null,b.id).stock>0)-Number(inv(null,a.id).stock>0)).map(lmSaleCatalogRow).join('');
+  }
+  if(mode==='sale'&&!state.search.trim()){
+    if(state.saleProductsUnavailable)return '<div class="empty lm-sale-empty"><b>No se pudieron cargar los productos.</b><button type="button" class="btn secondary" onclick="lmReloadSaleProducts(this)">Reintentar</button></div>';
+    return `<div class="empty lm-sale-empty"><b>Todavía no hay productos para vender.</b><p>Carga los productos de tu lote en Inventario para empezar.</p><button type="button" class="btn primary" onclick="go('Inventario')">Ir a Inventario</button></div>`;
+  }
   return `<div class="empty">${state.search.trim()?'No hay productos que coincidan.':'Aún no hay productos.'}</div>`;
 }
 function lmUpdateProductSearch(value){
@@ -233,11 +240,29 @@ function lmUpdateProductSearch(value){
   const list=byId('lmProductResults');
   if(list)list.innerHTML=lmProductResults(state.view==='Ventas'?'sale':'edit');
 }
-function lmJumpToCart(){
-  const cart=byId('lmSaleCart');if(!cart)return;
-  cart.focus({preventScroll:true});
-  cart.scrollIntoView({block:'start',behavior:'auto'});
+async function lmReloadSaleProducts(button){
+ if(button.disabled)return;
+ button.disabled=true;button.textContent='Cargando…';
+ try{await Promise.all([loadProducts(),loadInventory(),loadImages()])}
+ finally{if(state.view==='Ventas')renderView()}
 }
+function lmJumpToCart(){
+ if(window.matchMedia('(max-width:760px)').matches){
+   state.saleCartOpen=true;
+   renderView();
+   window.scrollTo(0,0);
+ }
+ const cart=byId('lmSaleCart');if(!cart)return;
+ cart.focus({preventScroll:true});
+ if(!state.saleCartOpen)cart.scrollIntoView({block:'start',behavior:'auto'});
+}
+function lmBackToSaleProducts(){
+ state.saleCartOpen=false;
+ renderView();
+ window.scrollTo(0,0);
+ byId('lmSaleHeading')?.focus({preventScroll:true});
+}
+
 function hero(title,sub,actions=''){return `<section class="hero lm-view-head"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${actions?`<div class="heroActions">${actions}</div>`:''}</section>`}
 function thumb(p){const src=primaryImg(p);return `<div class="thumb">${src?`<img src="${esc(src)}" alt="">`:'📦'}</div>`}
 function lmSaleCatalogRow(p){
@@ -301,9 +326,9 @@ function renderSales(c,ps){
    const p=state.products.find(x=>x.id===id),d=inv(branch(),id),line=price(d),label=esc(p?.name||'Producto');
    return `<div class="cartrow"><div><b>${label}</b><small>${esc(p?.variant||'')}</small></div><div class="qty"><button type="button" aria-label="Quitar una unidad de ${label}" ${lock} onclick="changeQty('${id}',-1)">−</button> ${q} <button type="button" aria-label="Sumar una unidad de ${label}" ${lock} onclick="changeQty('${id}',1)">+</button></div><b>${line?money(line*q):'Sin precio'}</b></div>`;
  }).join('');
- c.innerHTML=hero('Vender','', state.lastSaleReceipt?'<button class="btn secondary" onclick="openLastReceipt()">Recibo de la última venta</button>':'')+
- `<div class="grid2 sales-layout lm-sales-view"><section aria-label="Productos para vender">${searchBox()}<div class="products" id="lmProductResults">${lmProductResults('sale',ps)}</div></section>
- <aside class="card sticky sale-cart" id="lmSaleCart" tabindex="-1" aria-label="Carrito de venta"><h3>Carrito</h3>${cartRows||'<div class="empty compact">Añade productos para empezar.</div>'}
+ c.innerHTML=`<div class="lm-sell-head"><h1 id="lmSaleHeading" tabindex="-1">Vender</h1>${state.lastSaleReceipt?'<button type="button" class="lm-last-receipt" onclick="openLastReceipt()">Último recibo</button>':''}</div>
+ <div class="grid2 sales-layout lm-sales-view ${state.saleCartOpen?'lm-sale-cart-open':''}"><section class="lm-sell-catalog" aria-label="Productos para vender">${searchBox()}<div class="products" id="lmProductResults">${lmProductResults('sale',ps)}</div></section>
+ <aside class="card sticky sale-cart" id="lmSaleCart" tabindex="-1" aria-label="Carrito de venta"><div class="lm-cart-head"><h3>Carrito</h3><button type="button" class="btn secondary lm-cart-back" onclick="lmBackToSaleProducts()">‹ Productos</button></div>${cartRows||'<div class="empty compact">Añade productos para empezar.</div>'}
  ${units||pending?`<div class="lm-sale-price-options" role="group" aria-label="Precio de la venta"><button type="button" id="lmRetailPrice" class="btn" aria-pressed="${priceType==='retail'}" ${lock} onclick="lmSetSalePriceType('retail')">Precio unitario</button><button type="button" id="lmWholesalePrice" class="btn" aria-pressed="${priceType==='wholesale'}" ${lock} onclick="lmSetSalePriceType('wholesale')">Precio por mayor</button></div>
  <div class="costline total" aria-live="polite"><span>Total</span><b>${shownTotal}</b></div>
  ${missing&&!pending?'<p class="notice" role="status">Un producto no tiene ese precio. Cambia la modalidad o quítalo del carrito.</p>':''}
@@ -311,7 +336,7 @@ function renderSales(c,ps){
  <div class="field"><label for="payment">Forma de pago</label><select id="payment" ${lock} onchange="state.salePayment=this.value">${[['cash','Efectivo'],['qr','QR'],['transfer','Transferencia'],['other','Otro']].map(([value,label])=>`<option value="${value}" ${(pending?.p_method||state.salePayment)===value?'selected':''}>${label}</option>`).join('')}</select></div>
  <button type="button" class="btn primary block" id="lmSaleSubmit" ${state.saleBusy||(!pending&&(!total||missing))?'disabled':''} onclick="completeSale()">${pending?'Recuperar venta pendiente':'Confirmar venta'}</button>`:''}
  ${lmDraftControls(units,pending)}</aside></div>
- ${units||pending||savedDraft?`<div class="lm-cart-dock"><button type="button" class="btn primary" onclick="lmJumpToCart()"><span>${savedDraft?'Ver pedido guardado':pending?'Revisar venta pendiente':'Ver carrito · '+units+(units===1?' unidad':' unidades')}</span>${units?`<strong>${shownTotal}</strong>`:''}</button></div>`:''}`;
+ ${!state.saleCartOpen&&(units||pending||savedDraft)?`<div class="lm-cart-dock"><button type="button" class="btn primary" onclick="lmJumpToCart()"><span>${savedDraft?'Ver pedido guardado':pending?'Revisar venta pendiente':'Ver carrito · '+units+(units===1?' unidad':' unidades')}</span>${units?`<strong>${shownTotal}</strong>`:''}</button></div>`:''}`;
 }
 
 function lmDraftKey(){
@@ -396,7 +421,7 @@ async function completeSale(){
     sessionStorage.removeItem(key);
     if(key!==lmPendingKey())return;
     if(draftKey&&activeDraft&&lmLoadDraft()?.id===activeDraft){try{localStorage.removeItem(draftKey)}catch{}}
-    state.cart={};state.saleCustomer='';state.activeDraftId=null;
+    state.cart={};state.saleCartOpen=false;state.saleCustomer='';state.activeDraftId=null;
     await Promise.all([loadInventory(),loadSales(),loadImports()]);
     if(key!==lmPendingKey())return;
     state.lastSaleReceipt=data;toast('Venta registrada. El recibo es opcional.');
