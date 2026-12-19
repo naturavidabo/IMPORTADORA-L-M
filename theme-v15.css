@@ -71,9 +71,26 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
   #lmSaleCart{position:static}
 }
 
-/* L&M 1.6.8 · Tres entradas de navegación. */
-.lm-main-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:stretch;gap:6px!important;padding-inline:max(8px,calc((100vw - 580px)/2))!important}
-.lm-main-nav button{width:100%;max-width:none!important;min-width:0}
+/* L&M · Tres botones de navegación con toda la columna táctil. */
+#nav.lm-main-nav{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:center;
+  gap:6px!important;
+  padding-inline:max(8px,calc((100vw - 580px)/2))!important;
+}
+#nav.lm-main-nav button{
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  min-height:48px;
+  cursor:pointer;
+}
+#nav.lm-main-nav button span:last-child{font-size:13px!important;line-height:1.15}
+#nav.lm-main-nav button:first-child{background:#e9d39c!important;color:#342713!important}
+#nav.lm-main-nav button:first-child .lmNavIcon{color:inherit!important}
+#nav.lm-main-nav button[aria-current="page"]{box-shadow:inset 0 0 0 2px #9b7530}
+@media print{#nav.lm-main-nav{display:none!important}}
 .lm-main-nav button:focus-visible,.lm-back:focus-visible,.lm-menu-row:focus-visible{outline:2px solid #292b2e;outline-offset:2px}
 .lm-view-head{align-items:center!important;min-height:0!important;padding:16px 18px!important}
 .lm-view-head h1{margin:0}
