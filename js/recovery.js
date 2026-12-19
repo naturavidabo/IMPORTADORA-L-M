@@ -13,9 +13,36 @@
    if(!el('authBody'))authScreen();
    return el('authBody');
  }
- function openRecovery(){
-   const email=el('email')?.value?.trim()||'';
-   form().innerHTML='<h2>Recupera tu contraseña</h2><form id="lmRecoveryRequest"><div class="field"><label for="lmRecoveryEmail">Correo de tu cuenta</label><input id="lmRecoveryEmail" type="email" autocomplete="email" required maxlength="254"></div><div id="lmRecoveryFeedback" role="status" aria-live="polite"></div><button id="lmRecoverySend" type="submit" class="btn primary block">Enviar enlace</button><button id="lmRecoveryBack" type="button" class="btn secondary block">Volver a Ingresar</button></form>';
+ function openCodeEntry(email){
+   form().innerHTML='<h2>Verifica tu correo</h2><form id="lmCodeForm"><p>Escribe el código de 6 dígitos del mensaje más reciente. Si el correo solo trae un enlace, todavía puedes usarlo.</p><div class="field"><label for="lmRecoveryCode">Código de recuperación</label><input id="lmRecoveryCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><div id="lmCodeFeedback" role="status" aria-live="polite"></div><button type="submit" class="btn primary block" id="lmVerifyCode">Verificar código</button><button type="button" class="btn secondary block" id="lmDifferentEmail">Volver</button></form>';
+   const input=el('lmRecoveryCode');
+   input.focus();
+   let verifying=false;
+   el('lmDifferentEmail').onclick=()=>{if(!verifying)openRecovery(email)};
+   el('lmCodeForm').onsubmit=async e=>{
+     e.preventDefault();
+     const token=input.value.trim(),button=el('lmVerifyCode');
+     if(verifying||!/^[0-9]{6}$/.test(token))return;
+     verifying=true;button.disabled=true;
+     recovery.active=true;recovery.checking=true;recovery.ready=false;
+     try{
+       const {data,error}=await auth.verifyOtp({email,token,type:'recovery'});
+       if(error||!data?.session){
+         recovery.checking=false;
+         message('lmCodeFeedback',error?.status===429?'Demasiados intentos. Espera antes de volver a probar.':'Código incorrecto o vencido. Revisa el correo más reciente.',true);
+         return;
+       }
+       recovery.checking=false;recovery.ready=true;
+       renderRecovery();
+     }catch{
+       recovery.checking=false;
+       message('lmCodeFeedback','No se pudo verificar el código. Revisa tu conexión.',true);
+     }finally{verifying=false;button.disabled=false}
+   };
+ }
+ function openRecovery(prefill=''){
+   const email=(typeof prefill==='string'&&prefill)||el('email')?.value?.trim()||'';
+   form().innerHTML='<h2>Recupera tu contraseña</h2><form id="lmRecoveryRequest"><div class="field"><label for="lmRecoveryEmail">Correo de tu cuenta</label><input id="lmRecoveryEmail" type="email" autocomplete="email" required maxlength="254"></div><div id="lmRecoveryFeedback" role="status" aria-live="polite"></div><button id="lmRecoverySend" type="submit" class="btn primary block">Enviar correo de recuperación</button><button id="lmRecoveryBack" type="button" class="btn secondary block">Volver a Ingresar</button></form>';
    const input=el('lmRecoveryEmail');input.value=email;input.focus();
    el('lmRecoveryBack').onclick=()=>{if(recovery.active){void finish(false)}else showLogin()};
    el('lmRecoveryRequest').onsubmit=async e=>{
@@ -26,9 +53,9 @@
      try{
        const {error}=await auth.resetPasswordForEmail(value,{redirectTo});
        if(error){message('lmRecoveryFeedback',error.status===429?'Se alcanzó el límite de envíos. Espera antes de volver a pedirlo.':'Supabase no aceptó el envío. Intenta más tarde.',true);return;}
-       message('lmRecoveryFeedback','Abre tu correo. Busca el mensaje para cambiar la contraseña en '+value+' y toca el enlace. Si no lo ves en Recibidos, revisa Spam.');
+       openCodeEntry(value);
      }catch{message('lmRecoveryFeedback','No se pudo contactar al servicio. Revisa tu conexión.',true)}
-     finally{button.disabled=false;button.textContent='Enviar enlace'}
+     finally{button.disabled=false;button.textContent='Enviar correo de recuperación'}
    };
  }
  async function finish(changed){
@@ -36,7 +63,7 @@
      const {error}=await auth.signOut({scope:'local'});
      if(error){message('lmResetFeedback',changed?'Contraseña actualizada. Cierra esta pestaña antes de volver a ingresar.':'No se pudo cerrar la sesión.',true);return;}
      recovery.active=false;recovery.ready=false;
-     window.state.session=null;window.state.user=null;window.state.profile=null;
+     state.session=null;state.user=null;state.profile=null;
      authScreen();
      if(changed){
        const note=document.createElement('p');note.className='notice';note.setAttribute('role','status');note.textContent='Contraseña actualizada. Ingresa con la nueva.';
@@ -45,10 +72,10 @@
    }catch{message('lmResetFeedback','No se pudo cerrar la sesión de recuperación.',true)}
  }
  function renderRecovery(){
-   if(!recovery.active||(recovery.ready&&el('lmResetForm')))return;
+   if(!recovery.active||(recovery.ready&&el('lmResetForm'))||(!recovery.ready&&el('lmCodeForm')))return;
    const body=form();
    if(!recovery.ready){
-     body.innerHTML=recovery.checking?'<p class="notice">Verificando el enlace…</p>':'<p class="notice">El enlace no se pudo verificar o ya venció.</p><button type="button" class="btn primary block" id="lmRecoveryAgain">Pedir otro enlace</button>';
+     body.innerHTML=recovery.checking?'<p class="notice">Verificando el enlace…</p>':'<p class="notice">El enlace no se pudo verificar o ya venció.</p><button type="button" class="btn primary block" id="lmRecoveryAgain">Pedir otro correo</button>';
      if(el('lmRecoveryAgain'))el('lmRecoveryAgain').onclick=openRecovery;
      return;
    }
@@ -72,3 +99,4 @@
  window.addEventListener('lm:recovery',renderRecovery);
  if(recovery.active)renderRecovery();
 })();
+

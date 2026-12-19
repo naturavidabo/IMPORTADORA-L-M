@@ -1,5 +1,5 @@
 const OWN='lm-importadora-';
-const CACHE=OWN+'v1.6.11';
+const CACHE=OWN+'v1.6.12';
 const BASE='/IMPORTADORA-L-M/';
 const CORE=[
   BASE,
@@ -18,7 +18,7 @@ const CORE=[
   BASE+'manifest.webmanifest',
   BASE+'js/config.js?v=1.6.11',
   BASE+'js/session-v15.js?v=1.6.5',
-  BASE+'js/recovery.js?v=1.6.5',
+  BASE+'js/recovery.js?v=1.6.12',
   BASE+'js/catalog-pdf.js',
   BASE+'js/network.js?v=1.6.8',
   BASE+'js/network-dashboard-v15.js?v=1.6.8',
