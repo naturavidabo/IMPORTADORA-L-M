@@ -26,7 +26,7 @@
      try{
        const {error}=await auth.resetPasswordForEmail(value,{redirectTo});
        if(error){message('lmRecoveryFeedback',error.status===429?'Se alcanzó el límite de envíos. Espera antes de volver a pedirlo.':'Supabase no aceptó el envío. Intenta más tarde.',true);return;}
-       message('lmRecoveryFeedback','Si el correo está registrado, revisa Recibidos y Spam para abrir el enlace.');
+       message('lmRecoveryFeedback','Abre tu correo. Busca el mensaje para cambiar la contraseña en '+value+' y toca el enlace. Si no lo ves en Recibidos, revisa Spam.');
      }catch{message('lmRecoveryFeedback','No se pudo contactar al servicio. Revisa tu conexión.',true)}
      finally{button.disabled=false;button.textContent='Enviar enlace'}
    };
