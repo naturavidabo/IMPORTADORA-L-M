@@ -1,6 +1,6 @@
 const CFG=window.LM_CONFIG||{};
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
-const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Inicio',search:'',cart:{},modal:''};
+const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Inicio',search:'',cart:{},modal:'',salePriceType:'retail',salePayment:'cash',saleCustomer:'',saleBusy:false};
 const app=document.getElementById('app');
 const money=n=>`Bs ${Number(n||0).toFixed(2)}`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -20,7 +20,7 @@ function potentialProfit(){return state.products.reduce((a,p)=>{const d=inv(bran
 function activeProducts(){const q=state.search.trim().toLowerCase();return state.products.filter(p=>!q||[p.name,p.variant,p.code,p.description,p.category,p.brand,p.model].join(' ').toLowerCase().includes(q))}
 function toast(msg,type='ok'){let t=document.createElement('div');t.className=`toast ${type}`;t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 
-async function init(){const {data:{session}}=await db.auth.getSession();state.session=session;state.user=session?.user||null;await loadBranches();if(state.user){await loadProfile();if(state.profile)await loadAll()}db.auth.onAuthStateChange(async(_e,s)=>{state.session=s;state.user=s?.user||null;if(state.user){await loadProfile();if(state.profile)await loadAll()}else{state.profile=null;state.products=[];state.inventory=[];state.images=[]}render()});render()}
+async function init(){const {data:{session}}=await db.auth.getSession();state.session=session;state.user=session?.user||null;await loadBranches();if(state.user){await loadProfile();if(state.profile)await loadAll()}db.auth.onAuthStateChange(async(_e,s)=>{state.session=s;state.user=s?.user||null;if(state.user){await loadProfile();if(state.profile)await loadAll()}else{state.profile=null;state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePayment='cash';state.salePriceType='retail'}render()});render()}
 async function loadBranches(){const {data}=await db.from('branches').select('id,name').eq('active',true).order('name');state.branches=data||[]}
 async function loadProfile(){const {data,error}=await db.from('profiles').select('id,display_name,role,branch_id,must_change_password,branches(name)').eq('id',state.user.id).maybeSingle();if(error)console.error(error);state.profile=data||null}
 async function loadAll(){await Promise.all([loadProducts(),loadInventory(),loadImages(),loadSales(),loadImports()])}
@@ -39,8 +39,8 @@ async function signIn(){const email=byId('email').value.trim(),password=byId('pa
 async function signUp(){const email=byId('email').value.trim(),password=byId('password').value,p2=byId('password2').value;if(password!==p2)return toast('Las contraseñas no coinciden','error');const {data,error}=await db.auth.signUp({email,password});if(error)return toast(error.message,'error');if(!data.session)toast('Cuenta creada. Revisa tu correo para confirmar el acceso.');else toast('Cuenta creada correctamente')}
 async function logout(){await db.auth.signOut()}
 
-function profileSetup(){app.innerHTML=`<div class="authWrap"><div class="setupCard"><div class="eyebrow">CONFIGURACIÓN INICIAL</div><h1>Crea tu perfil interno</h1><p class="muted">Tu cuenta ya está registrada. Elige cómo aparecerás dentro de L&M.</p><div class="field"><label>Nombre visible</label><input id="displayName" placeholder="Ej. Laura"></div><div class="field"><label>Sucursal principal</label><select id="branchSelect"><option value="">Seleccionar...</option>${state.branches.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div><button class="btn primary block" onclick="saveProfile()">Guardar y entrar</button><button class="btn secondary block" style="margin-top:8px" onclick="logout()">Cerrar sesión</button></div></div>`}
-async function saveProfile(){const display_name=byId('displayName').value.trim(),branch_id=byId('branchSelect').value;if(!display_name||!branch_id)return toast('Completa nombre y sucursal','error');const {error}=await db.from('profiles').insert({id:state.user.id,display_name,branch_id,role:'manager',must_change_password:false});if(error)return toast(error.message,'error');await loadProfile();await loadAll();render()}
+function profileSetup(){app.innerHTML='<div class="authWrap"><div class="setupCard"><h1>Acceso pendiente</h1><p>Tu cuenta aún no tiene una sucursal autorizada. Pide al administrador que confirme tu alta con el mismo correo de registro.</p><button class="btn primary" onclick="saveProfile()">Volver a comprobar</button><button class="btn secondary" onclick="logout()">Cerrar sesión</button></div></div>'}
+async function saveProfile(){await loadProfile();if(!state.profile)return toast('Todavía no tienes una sucursal autorizada','error');await loadAll();render()}
 
 const navItems=[['Inicio','⌂'],['Inventario','▣'],['Ventas','🛒'],['Importaciones','⇣'],['Catálogo','▤'],['Ajustes','⚙']];
 function shell(){app.innerHTML=`<header class="topbar"><div class="brand"><div class="logo">L&M</div><div><strong>Importadora</strong><small>Inventario · Ventas · Importaciones</small></div></div><div class="profile"><small>${esc(branch())}</small><b>${esc(me().display_name)}</b></div></header><main id="content"></main><nav id="nav">${navItems.map(([v,i])=>`<button class="${state.view===v?'active':''}" onclick="go('${v}')">${i}<span>${v}</span></button>`).join('')}</nav><div id="modal"></div>`;renderView()}
@@ -59,10 +59,61 @@ if(state.view==='Catálogo')renderCatalog(c,ps);
 if(state.view==='Ajustes')renderSettings(c);
 }
 
-function renderSales(c,ps){const total=Object.entries(state.cart).reduce((a,[id,q])=>a+num(inv(branch(),id).price)*q,0);c.innerHTML=hero('Nueva venta',`${esc(branch())} · Selecciona los productos visualmente`)+`<div class="grid2"><section>${searchBox()}<div class="products">${ps.map(p=>productRow(p,'sale')).join('')||'<div class="empty">No hay productos.</div>'}</div></section><aside class="card sticky"><h3>Carrito</h3>${Object.entries(state.cart).map(([id,q])=>{const p=state.products.find(x=>x.id===id),d=inv(branch(),id);return `<div class="cartrow"><div><b>${esc(p?.name||'Producto')}</b><small>${esc(p?.variant||'')}</small></div><div class="qty"><button onclick="changeQty('${id}',-1)">−</button> ${q} <button onclick="changeQty('${id}',1)">+</button></div><b>${money(d.price*q)}</b></div>`}).join('')||'<div class="empty compact">Añade productos.</div>'}<div class="field"><label>Cliente (opcional)</label><input id="customer" placeholder="Nombre"></div><div class="field"><label>Forma de pago</label><select id="payment"><option value="cash">Efectivo</option><option value="qr">QR</option><option value="transfer">Transferencia</option><option value="other">Otro</option></select></div><div class="costline total"><span>Total</span><b>${money(total)}</b></div><button class="btn primary block" ${!total?'disabled':''} onclick="completeSale()">Confirmar venta</button></aside></div>`}
+function renderSales(c,ps){const total=Object.entries(state.cart).reduce((a,[id,q])=>a+lmSalePrice(inv(branch(),id))*q,0),pending=lmPendingSale();c.innerHTML=hero('Nueva venta',`${esc(branch())} · Selecciona los productos visualmente`)+`<div class="grid2"><section>${searchBox()}<div class="products">${ps.map(p=>productRow(p,'sale')).join('')||'<div class="empty">No hay productos.</div>'}</div></section><aside class="card sticky"><h3>Carrito</h3><div class="field"><label for="lmPriceType">Modalidad de precio</label><select id="lmPriceType" onchange="state.salePriceType=this.value;renderView()"><option value="retail" ${state.salePriceType==='retail'?'selected':''}>Detalle</option><option value="wholesale" ${state.salePriceType==='wholesale'?'selected':''}>Mayorista</option></select></div>${Object.entries(state.cart).map(([id,q])=>{const p=state.products.find(x=>x.id===id),d=inv(branch(),id);return `<div class="cartrow"><div><b>${esc(p?.name||'Producto')}</b><small>${esc(p?.variant||'')}</small></div><div class="qty"><button onclick="changeQty('${id}',-1)">−</button> ${q} <button onclick="changeQty('${id}',1)">+</button></div><b>${money(lmSalePrice(d)*q)}</b></div>`}).join('')||'<div class="empty compact">Añade productos.</div>'}<div class="field"><label>Cliente (opcional)</label><input id="customer" placeholder="Nombre" maxlength="120" value="${esc(state.saleCustomer)}" oninput="state.saleCustomer=this.value"></div><div class="field"><label>Forma de pago</label><select id="payment" onchange="state.salePayment=this.value">${[['cash','Efectivo'],['qr','QR'],['transfer','Transferencia'],['other','Otro']].map(([value,label])=>`<option value="${value}" ${state.salePayment===value?'selected':''}>${label}</option>`).join('')}</select></div><div class="costline total"><span>Total</span><b>${money(total)}</b></div><button class="btn primary block" id="lmSaleSubmit" ${state.saleBusy||(!total&&!pending)?'disabled':''} onclick="completeSale()">${pending?'Recuperar venta pendiente':'Confirmar venta'}</button></aside></div>`}
 function addCart(id){const d=inv(branch(),id);if(d.stock<1)return toast('Producto sin stock','error');state.cart[id]=Math.min((state.cart[id]||0)+1,d.stock);renderView()}
 function changeQty(id,n){state.cart[id]=(state.cart[id]||0)+n;if(state.cart[id]<=0)delete state.cart[id];else state.cart[id]=Math.min(state.cart[id],inv(branch(),id).stock);renderView()}
-async function completeSale(){const entries=Object.entries(state.cart);if(!entries.length)return;for(const [id,q] of entries)if(q>inv(branch(),id).stock)return toast('Stock insuficiente','error');const subtotal=entries.reduce((a,[id,q])=>a+inv(branch(),id).price*q,0);const {data:sale,error}=await db.from('sales').insert({branch_id:branchId(),seller_id:state.user.id,customer_name:byId('customer')?.value||null,payment_method:byId('payment')?.value||'cash',subtotal,discount:0,total:subtotal}).select('id').single();if(error)return toast(error.message,'error');for(const [id,q] of entries){const d=inv(branch(),id);const p=state.products.find(x=>x.id===id);await db.from('sale_items').insert({sale_id:sale.id,product_id:id,quantity:q,unit_price:d.price,unit_cost:landed(d)});await db.from('inventory').update({stock:d.stock-q,updated_at:new Date().toISOString()}).eq('branch_id',branchId()).eq('product_id',id);await db.from('inventory_movements').insert({branch_id:branchId(),product_id:id,user_id:state.user.id,movement_type:'sale',quantity:-q,reference_id:sale.id,note:`Venta ${p?.name||''}`})}state.cart={};await Promise.all([loadInventory(),loadSales()]);toast('Venta registrada correctamente');renderView()}
+function lmSalePrice(d){return state.salePriceType==='wholesale'?num(d.wholesale_price):num(d.price)}
+function lmPendingKey(){return 'lm-pending-sale:'+String(state.user?.id||'')+':'+String(branchId()||'')}
+function lmPendingSale(){try{return JSON.parse(sessionStorage.getItem(lmPendingKey())||'null')}catch{return null}}
+async function completeSale(){
+  if(state.saleBusy||!state.user||!branchId())return;
+  const entries=Object.entries(state.cart);
+  const existing=lmPendingSale();
+  if(!existing&&(!entries.length||entries.some(([id,q])=>q>inv(branch(),id).stock||!lmSalePrice(inv(branch(),id)))))return toast('Revisa stock y precio antes de vender','error');
+  let request=existing;
+  if(!request){
+    request={p_request_id:crypto.randomUUID(),p_items:entries.map(([product_id,quantity])=>({product_id,quantity,expected_price:lmSalePrice(inv(branch(),product_id)).toFixed(2)})),p_customer:state.saleCustomer.trim()||null,p_method:state.salePayment,p_price_type:state.salePriceType};
+    try{sessionStorage.setItem(lmPendingKey(),JSON.stringify(request))}catch{return toast('No se puede guardar un reintento seguro en este navegador','error')}
+  }
+  state.saleBusy=true;
+  const key=lmPendingKey(),button=byId('lmSaleSubmit');if(button)button.disabled=true;
+  try{
+    const {data,error}=await db.rpc('lm_record_sale',request);
+    if(error){
+      // La base rechazó explícitamente estas órdenes; no hay una venta pendiente de recuperar.
+      if(error.code==='P0001'||error.code==='PGRST202')sessionStorage.removeItem(key);
+      return toast(error.code==='PGRST202'?'La función segura de ventas aún no está instalada. No se guardó la venta.':error.message||'No se pudo confirmar. Reintenta la misma venta.','error');
+    }
+    if(!data?.id)return toast('Sin confirmación de servidor. Reintenta la misma venta.','error');
+    sessionStorage.removeItem(key);
+    if(key!==lmPendingKey())return;
+    state.cart={};state.saleCustomer='';
+    await Promise.all([loadInventory(),loadSales()]);
+    if(key!==lmPendingKey())return;
+    toast('Venta confirmada');openSaleReceipt(data);
+  }catch{return toast('No se pudo confirmar la conexión. Reintenta la misma venta.','error')}
+  finally{state.saleBusy=false;renderView()}
+}
+function openSaleReceipt(r){
+  const names={cash:'Efectivo',qr:'QR',transfer:'Transferencia',other:'Otro'};
+  const date=new Intl.DateTimeFormat('es-BO',{dateStyle:'short',timeStyle:'short',timeZone:'America/La_Paz'}).format(new Date(r.created_at));
+  const rows=['IMPORTADORA L&M · RECIBO DE VENTA','N.º '+r.id,date+' · '+r.branch,r.customer?'Cliente: '+r.customer:'Cliente: no indicado',
+    'Precio: '+(r.price_type==='wholesale'?'Mayorista':'Detalle'),
+    ...(r.items||[]).map(i=>i.quantity+' × '+i.label+' · '+money(i.price)+' / u. · '+money(Number(i.price)*i.quantity)),
+    'Descuento: '+money(r.discount),'Total: '+money(r.total),'Forma de pago: '+(names[r.payment]||'Otro'),
+    'Recibo comercial, no es factura fiscal.'];
+  byId('modal').innerHTML='<div class="modalback"><div class="modal"><div class="modalhead"><h3>Recibo de venta</h3><button class="close" onclick="closeModal()">×</button></div><div id="lmReceiptText" style="white-space:pre-wrap" aria-label="Detalle del recibo"></div><button class="btn primary block" id="lmReceiptPdf">Descargar PDF</button></div></div>';
+  byId('lmReceiptText').textContent=rows.join('\n');
+  byId('lmReceiptPdf').onclick=()=>{
+    if(!window.jspdf?.jsPDF)return toast('El PDF no está disponible. Puedes copiar el recibo.','error');
+    const pdf=new window.jspdf.jsPDF();
+    let y=20;pdf.setFontSize(11);
+    for(const line of rows)for(const part of pdf.splitTextToSize(line,174)){
+      if(y>273){pdf.addPage();y=20}pdf.text(part,18,y);y+=6;
+    }
+    pdf.save('recibo-LM-'+r.id+'.pdf');
+  };
+}
 
 function renderImports(c){const cards=state.imports.map(b=>{const items=state.importItems.filter(i=>i.batch_id===b.id),units=items.reduce((a,i)=>a+Number(i.quantity),0),landedTotal=items.reduce((a,i)=>a+Number(i.landed_unit_cost_bs)*Number(i.quantity),0);return `<article class="importCard"><div class="importTop"><div><span class="pill">${esc(b.status)}</span><h3>${esc(b.reference)}</h3><small>${esc(b.supplier||'Sin proveedor')} ${b.origin_country?'· '+esc(b.origin_country):''}</small></div><div class="numbers"><b>${units} un.</b><small>${money(landedTotal)}</small></div></div><div class="importMeta"><span>Flete ${money(b.freight_total_bs)}</span><span>Aduana ${money(b.duty_total_bs)}</span><span>Logística ${money(b.internal_logistics_bs)}</span><span>Otros ${money(b.other_total_bs)}</span></div><div class="heroActions">${b.status!=='received'?`<button class="btn secondary" onclick="openImportItem('${b.id}')">+ Producto</button>`:''}${b.status!=='received'?`<button class="btn primary" onclick="receiveImport('${b.id}')" ${!items.length?'disabled':''}>Recibir importación</button>`:''}</div></article>`}).join('');c.innerHTML=hero('Importaciones','Registra cada llegada, reparte gastos y calcula el costo puesto en Bolivia.',`<button class="btn primary" onclick="openImport()">+ Importación</button>`)+`<div class="notice">Flete, aduana, logística y otros gastos comunes se dividen por el total de unidades. Cada unidad recibe el mismo recargo en bolivianos. Al marcar una importación como recibida, el stock y el costo promedio se actualizan automáticamente.</div><div class="importList">${cards||'<div class="empty">Todavía no registraste importaciones.</div>'}</div>`}
 function openImport(){state.modal='import';byId('modal').innerHTML=`<div class="modalback"><div class="modal"><div class="modalhead"><h3>Nueva importación</h3><button class="close" onclick="closeModal()">×</button></div><div class="grid2"><div class="field"><label>Referencia</label><input id="iref" placeholder="IMP-2026-001"></div><div class="field"><label>Proveedor</label><input id="isupplier"></div><div class="field"><label>País de origen</label><input id="icountry" placeholder="China"></div><div class="field"><label>Moneda</label><select id="icurrency"><option>USD</option><option>BOB</option><option>CNY</option><option>EUR</option></select></div><div class="field"><label>Tipo de cambio a Bs</label><input id="iexchange" type="number" step="0.0001" value="6.96"></div><div class="field"><label>Estado</label><select id="istatus"><option value="draft">Borrador</option><option value="in_transit">En tránsito</option></select></div></div><div class="grid2"><div class="field"><label>Flete total Bs</label><input id="ifreight" type="number" step="0.01" value="0"></div><div class="field"><label>Aduana/impuestos Bs</label><input id="iduty" type="number" step="0.01" value="0"></div><div class="field"><label>Logística interna Bs</label><input id="iinternal" type="number" step="0.01" value="0"></div><div class="field"><label>Otros gastos Bs</label><input id="iother" type="number" step="0.01" value="0"></div></div><div class="field"><label>Notas</label><textarea id="inotes" rows="3"></textarea></div><button class="btn primary block" onclick="saveImport()">Guardar importación</button></div></div>`}
