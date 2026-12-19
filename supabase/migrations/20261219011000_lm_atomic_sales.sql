@@ -15,6 +15,56 @@ alter table public.inventory
  add column if not exists lm_differences text not null default '' check (char_length(lm_differences)<=240),
  add column if not exists lm_sell_expense numeric(12,2) not null default 0 check (lm_sell_expense>=0),
  add column if not exists lm_wholesale_min integer not null default 1 check (lm_wholesale_min between 1 and 999999);
+create table if not exists public.lm_join_requests(
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ display_name text not null check(char_length(display_name) between 1 and 120),
+ branch_id uuid not null references public.branches(id),
+ created_at timestamptz not null default now()
+);
+alter table public.lm_join_requests enable row level security;
+revoke all on public.lm_join_requests from public,anon,authenticated;
+create or replace function public.lm_request_access(p_name text,p_branch uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare v_user uuid:=auth.uid();
+begin
+ if v_user is null or not exists(select 1 from auth.users u where u.id=v_user and u.email_confirmed_at is not null)
+ or exists(select 1 from public.profiles p where p.id=v_user)
+ or not exists(select 1 from public.branches b where b.id=p_branch and b.active)
+ or p_name is null or char_length(btrim(p_name)) not between 1 and 120
+ then raise exception 'Verifica tu correo y revisa nombre y sucursal.'; end if;
+ insert into public.lm_join_requests(user_id,display_name,branch_id) values(v_user,btrim(p_name),p_branch)
+ on conflict(user_id) do update set display_name=excluded.display_name,branch_id=excluded.branch_id;
+ return true;
+end; $$;
+create or replace function public.lm_pending_access() returns table(user_id uuid,display_name text,branch_id uuid,branch_name text,email text)
+language sql stable security definer set search_path='' as $$
+ select r.user_id,r.display_name,r.branch_id,b.name,u.email::text from public.lm_join_requests r
+ join public.branches b on b.id=r.branch_id join auth.users u on u.id=r.user_id and u.email_confirmed_at is not null
+ where exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='admin' and not p.must_change_password)
+ and not exists(select 1 from public.profiles p where p.id=r.user_id)
+ order by r.created_at
+$$;
+create or replace function public.lm_approve_access(p_user uuid,p_branch uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare v_request public.lm_join_requests%rowtype;
+begin
+ if not exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='admin' and not p.must_change_password)
+ or not exists(select 1 from public.branches b where b.id=p_branch and b.active)
+ then raise exception 'Solo administración puede asignar la sucursal.'; end if;
+ select * into v_request from public.lm_join_requests where user_id=p_user for update;
+ if not found or not exists(select 1 from auth.users u where u.id=p_user and u.email_confirmed_at is not null)
+ then raise exception 'No hay una solicitud verificada.'; end if;
+ insert into public.profiles(id,display_name,branch_id,role,must_change_password)
+ values(p_user,v_request.display_name,p_branch,'manager',false);
+ delete from public.lm_join_requests where user_id=p_user;
+ return true;
+end; $$;
+revoke all on function public.lm_request_access(text,uuid),public.lm_pending_access(),public.lm_approve_access(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.lm_request_access(text,uuid),public.lm_pending_access(),public.lm_approve_access(uuid,uuid) to authenticated;
+-- La ficha compartida puede contener el producto, no la fila comercial de otra sucursal.
+drop policy if exists inventory_read on public.inventory;
+create policy inventory_read on public.inventory for select to authenticated
+ using (branch_id=(select p.branch_id from public.profiles p where p.id=(select auth.uid())));
 -- Lotes trazables. El stock previo sin lote no se atribuye a compras nuevas.
 alter table public.import_batches add column if not exists lm_source text not null default 'import' check (lm_source in ('import','local'));
 alter table public.import_batches add column if not exists lm_archived_at timestamptz;
