@@ -246,7 +246,7 @@ function renderSummary(c){
   const units=state.inventory.reduce((sum,x)=>sum+num(x.stock),0);
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/La_Paz',year:'numeric',month:'2-digit',day:'2-digit'});
   const today=day.format(new Date());
-  const todaySales=state.sales.filter(s=>s.created_at&&day.format(new Date(s.created_at))===today).reduce((sum,s)=>sum+num(s.total),0);
+  const todaySales=state.sales.filter(s=>!s.lm_voided_at&&s.created_at&&day.format(new Date(s.created_at))===today).reduce((sum,s)=>sum+num(s.total),0);
   const figures=[['Ventas hoy',money(todaySales),'registradas'],['Stock total',units,'unidades'],['Capital en stock',money(stockValue()),'costo puesto'],['Utilidad potencial',money(potentialProfit()),'a precio unitario']];
   c.innerHTML=lmBack('Más','Más')+hero('Resumen del negocio',esc(branch()))+`<div class="stats">${figures.map(([label,value,desc])=>`<div class="stat"><span>${label}</span><b>${value}</b><small>${desc}</small></div>`).join('')}</div>`;
 }
@@ -341,7 +341,15 @@ async function completeSale(){
   }catch{return toast('No se pudo confirmar la conexión. Reintenta la misma venta.','error')}
   finally{state.saleBusy=false;renderView()}
 }
-function openLastReceipt(){if(state.lastSaleReceipt)openSaleReceipt(state.lastSaleReceipt)}
+async function openLastReceipt(){
+  const r=state.lastSaleReceipt,own=branchId(),user=state.user?.id;if(!r||!own||!user)return;
+  try{
+    const {data,error}=await db.from('sales').select('lm_voided_at,lm_void_reason').eq('id',r.id).eq('branch_id',own).maybeSingle();
+    if(branchId()!==own||state.user?.id!==user||state.view!=='Ventas')return;
+    if(error||!data)return toast('No se pudo verificar el estado del recibo.','error');
+    openSaleReceipt({...r,voided_at:data.lm_voided_at,void_reason:data.lm_void_reason});
+  }catch{if(branchId()===own&&state.user?.id===user)toast('No se pudo verificar el estado del recibo.','error')}
+}
 const lmPaymentNames={cash:'Efectivo',qr:'QR',transfer:'Transferencia',other:'Otro'};
 function lmSaleDate(value){
   const date=new Date(value);
@@ -351,7 +359,7 @@ function lmHistoryResults(search){
   const q=search.trim().toLowerCase();
   const sales=state.sales.filter(s=>s.branch_id===branchId()&&(!q||[s.id,s.customer_name,lmSaleDate(s.created_at),lmPaymentNames[s.payment_method]].join(' ').toLowerCase().includes(q)));
   return sales.map(s=>`<button type="button" class="lm-menu-row" onclick="lmOpenHistoricalReceipt('${esc(s.id)}',this)">
-    <span><b>${esc(s.customer_name||'Venta sin nombre')}</b><small>${esc(lmSaleDate(s.created_at))} · ${esc(lmPaymentNames[s.payment_method]||'Otro')}</small><small>Ref. ${esc(String(s.id).slice(0,8))}</small></span><b>${money(s.total)}</b>
+    <span><b>${esc(s.customer_name||'Venta sin nombre')}</b><small>${esc(lmSaleDate(s.created_at))} · ${esc(lmPaymentNames[s.payment_method]||'Otro')}</small><small>Ref. ${esc(String(s.id).slice(0,8))}${s.lm_voided_at?' · Anulada':''}</small></span><b>${money(s.total)}</b>
   </button>`).join('')||`<div class="empty">${q?'No hay ventas que coincidan.':'No hay ventas para mostrar.'}</div>`;
 }
 function lmRenderSalesHistory(c){
@@ -370,7 +378,7 @@ async function lmOpenHistoricalReceipt(id,button){
     if(state.user?.id!==user||branchId()!==own||state.view!=='Historial de ventas')return;
     if(error||!data?.length)return toast('No se pudo recuperar el detalle del recibo.','error');
     openSaleReceipt({id,created_at:sale.created_at,branch:branch(),customer:sale.customer_name,
-      payment:sale.payment_method,total:sale.total,discount:sale.discount,price_type:sale.lm_order?.type,
+      payment:sale.payment_method,total:sale.total,discount:sale.discount,price_type:sale.lm_order?.type,voided_at:sale.lm_voided_at,void_reason:sale.lm_void_reason,
       items:data.map(i=>({label:i.lm_product_label||state.products.find(p=>p.id===i.product_id)?.name||'Producto',quantity:i.quantity,price:i.unit_price}))});
   }catch{if(state.user?.id===user&&branchId()===own)toast('No se pudo cargar el recibo.','error')}
   finally{if(button)button.disabled=false}
@@ -378,13 +386,17 @@ async function lmOpenHistoricalReceipt(id,button){
 function openSaleReceipt(r){
   const names=lmPaymentNames;
   const date=lmSaleDate(r.created_at);
-  const rows=['IMPORTADORA L&M · RECIBO DE VENTA','N.º '+r.id,date+' · '+r.branch,r.customer?'Cliente: '+r.customer:'Cliente: no indicado',
+  const rows=['IMPORTADORA L&M · RECIBO DE VENTA','N.º '+r.id,...(r.voided_at?['VENTA ANULADA','No acredita una venta vigente. Motivo: '+(r.void_reason||'No indicado')]:[]),date+' · '+r.branch,r.customer?'Cliente: '+r.customer:'Cliente: no indicado',
     'Precio: '+({retail:'Detalle',wholesale:'Mayorista'}[r.price_type]||'No indicado'),
     ...(r.items||[]).map(i=>i.quantity+' × '+i.label+' · '+money(i.price)+' / u. · '+money(Number(i.price)*i.quantity)),
     'Descuento: '+money(r.discount),'Total: '+money(r.total),'Forma de pago: '+(names[r.payment]||'Otro'),
     'Recibo comercial, no es factura fiscal.'];
-  byId('modal').innerHTML='<div class="modalback"><div class="modal"><div class="modalhead"><h3>Recibo de venta</h3><button class="close" onclick="closeModal()">×</button></div><div id="lmReceiptText" style="white-space:pre-wrap" aria-label="Detalle del recibo"></div><button class="btn primary block" id="lmReceiptPdf">Descargar PDF</button><button class="btn secondary block" type="button" id="lmReceiptShare" hidden>Compartir PDF</button></div></div>';
+  byId('modal').innerHTML='<div class="modalback"><div class="modal"><div class="modalhead"><h3>Recibo de venta</h3><button class="close" onclick="closeModal()">×</button></div><div id="lmReceiptText" style="white-space:pre-wrap" aria-label="Detalle del recibo"></div><button class="btn primary block" id="lmReceiptPdf">Descargar PDF</button><button class="btn secondary block" type="button" id="lmReceiptShare" hidden>Compartir PDF</button><button class="btn danger block" type="button" id="lmVoidReceipt" hidden>Anular venta</button></div></div>';
   byId('lmReceiptText').textContent=rows.join('\n');
+  const vbutton=byId('lmVoidReceipt');
+  if(!r.voided_at&&state.view==='Historial de ventas'&&lmFindVoidableSale(r.id)){
+    vbutton.hidden=false;vbutton.onclick=()=>lmOpenVoidSale(r.id);
+  }
   const makePdf=()=>{
     if(!window.jspdf?.jsPDF)return toast('El PDF no está disponible. Puedes copiar el recibo.','error');
     const pdf=new window.jspdf.jsPDF();
@@ -401,6 +413,41 @@ function openSaleReceipt(r){
     try{share.hidden=!navigator.canShare({files:[new File([],filename,{type:'application/pdf'})]});}catch{}
     share.onclick=async()=>{const pdf=makePdf();if(!pdf)return;try{await navigator.share({files:[new File([pdf.output('blob')],filename,{type:'application/pdf'})]});}catch(e){if(e.name!=='AbortError')toast('No se pudo compartir. Puedes descargar el PDF.','error');}};
   }
+}
+
+function lmFindVoidableSale(id){
+  if(!['admin','manager'].includes(state.profile?.role)||!state.user||!branchId())return null;
+  return state.sales.find(s=>s.id===id&&s.branch_id===branchId()&&s.lm_order&&!s.lm_voided_at);
+}
+function lmOpenVoidSale(id){
+  const sale=lmFindVoidableSale(id);if(!sale)return;
+  byId('modal').innerHTML=`<div class="modalback"><div class="modal" role="dialog" aria-label="Anular venta">
+    <div class="modalhead"><h3>Anular venta</h3><button class="close" type="button" onclick="closeModal()">×</button></div>
+    <p><b>${money(sale.total)}</b> · Ref. ${esc(String(sale.id).slice(0,8))}</p>
+    <p>Las unidades volverán al stock y el recibo quedará marcado como anulado. Esto no devuelve dinero al cliente.</p>
+    <form onsubmit="event.preventDefault();lmConfirmVoidSale('${esc(sale.id)}')">
+      <div class="field"><label for="lmVoidReason">Motivo de la anulación</label><textarea id="lmVoidReason" required minlength="4" maxlength="240" rows="2" placeholder="El cliente cambió de modelo"></textarea></div>
+      <div class="heroActions"><button class="btn secondary" type="button" onclick="closeModal()">Volver</button><button id="lmVoidSubmit" class="btn danger" type="submit">Anular y devolver al stock</button></div>
+    </form></div></div>`;
+  byId('lmVoidReason')?.focus();
+}
+async function lmConfirmVoidSale(id){
+  const sale=lmFindVoidableSale(id),button=byId('lmVoidSubmit'),user=state.user?.id,own=branchId();
+  if(!sale||!button||button.disabled)return;
+  const reason=byId('lmVoidReason')?.value.trim()||'';
+  if(reason.length<4||reason.length>240)return toast('Escribe el motivo de la anulación.','error');
+  button.disabled=true;
+  try{
+    const {data,error}=await db.rpc('lm_void_sale',{p_sale:id,p_reason:reason});
+    if(branchId()!==own||state.user?.id!==user)return;
+    if(error||data?.id!==id||!data?.voided_at)return toast(error?.message||'No se confirmó la anulación. Puedes reintentar la misma venta.','error');
+    if(state.lastSaleReceipt?.id===id)state.lastSaleReceipt=null;
+    if(byId('lmVoidSubmit')===button)closeModal();
+    await Promise.all([loadInventory(),loadSales(),loadImports()]);
+    if(branchId()!==own||state.user?.id!==user)return;
+    renderView();toast(data.already_voided?'La venta ya estaba anulada. El stock no se duplicó.':'Venta anulada. Las unidades volvieron al stock.');
+  }catch{if(branchId()===own&&state.user?.id===user)toast('No se confirmó la conexión. Verifica en el historial o reintenta.','error')}
+  finally{button.disabled=false}
 }
 
 function renderImports(c){
@@ -577,5 +624,5 @@ async function saveProduct(id=''){const product={name:byId('pname').value.trim()
 function closeModal(){if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmSaveSaleDraft,lmRestoreSaleDraft,lmDeleteSaleDraft,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmSaveSaleDraft,lmRestoreSaleDraft,lmDeleteSaleDraft,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
