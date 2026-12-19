@@ -20,7 +20,24 @@ function potentialProfit(){return state.products.reduce((a,p)=>{const d=inv(bran
 function activeProducts(){const q=state.search.trim().toLowerCase();return state.products.filter(p=>!q||[p.name,p.variant,p.code,p.description,p.category,p.brand,p.model].join(' ').toLowerCase().includes(q))}
 function toast(msg,type='ok'){let t=document.createElement('div');t.className=`toast ${type}`;t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 
-async function init(){render();const {data:{session}}=await db.auth.getSession();state.session=session;state.user=session?.user||null;await loadBranches();if(state.user){await loadProfile();if(state.profile)await loadAll()}db.auth.onAuthStateChange(async(_e,s)=>{state.session=s;state.user=s?.user||null;if(state.user){await loadProfile();if(state.profile)await loadAll()}else{state.profile=null;state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}render()});if(state.user)render()}
+async function init(){
+ render();
+ const {data:{session}}=await db.auth.getSession();
+ state.session=session;state.user=session?.user||null;
+ await loadBranches();
+ if(state.user){await loadProfile();if(state.profile)await loadAll();render()}
+ // No esperar operaciones de Supabase dentro de su callback de autenticación.
+ db.auth.onAuthStateChange((event,s)=>{
+   if(event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED')return;
+   if((s?.user?.id||null)===(state.user?.id||null)&&event!=='SIGNED_OUT')return;
+   setTimeout(async()=>{
+     state.session=s;state.user=s?.user||null;
+     if(state.user){await loadProfile();if(state.profile)await loadAll()}
+     else{state.profile=null;state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePayment='cash';state.salePriceType='retail';state.lastSaleReceipt=null}
+     render();
+   },0);
+ });
+}
 async function loadBranches(){
   const {data,error}=await db.from('branches').select('id,name').eq('active',true).order('name').abortSignal(AbortSignal.timeout(4500));
   state.branches=data||[];
@@ -30,6 +47,7 @@ async function loadBranches(){
     pick.replaceChildren(new Option(error?'No se pudieron cargar las ciudades':'Selecciona una ciudad',''));
     state.branches.forEach(b=>pick.append(new Option(b.name,b.id)));
     if(previous)pick.value=previous;
+    if(id==='requestCity'&&byId('lmReloadCities'))byId('lmReloadCities').hidden=state.branches.length>0;
   }
 }
 async function loadProfile(){const {data,error}=await db.from('profiles').select('id,display_name,role,branch_id,must_change_password,branches(name)').eq('id',state.user.id).maybeSingle();if(error)console.error(error);state.profile=data||null}
@@ -49,13 +67,76 @@ async function loadImports(){
   state.lotRemaining=Object.fromEntries((states.data||[]).map(x=>[x.batch_id,Number(x.remaining)]));
 }
 
-function authScreen(){app.innerHTML=`<div class="authWrap"><div class="authCard"><section class="authBrand"><div class="logo big">L&M</div><div class="eyebrow">IMPORTADORA L&M</div><h1>Inventario, ventas e importaciones en un solo lugar.</h1><p>Un sistema privado para controlar productos, costos reales, márgenes, stock por ciudad y catálogos comerciales.</p><div class="authPoints"><span>◆ 3 imágenes por producto</span><span>◆ Precio unitario, mayorista y distribuidor</span><span>◆ Costos de importación y utilidad real</span></div></section><section class="authForm"><div class="authTabs"><button class="active" id="loginTab" onclick="showLogin()">Ingresar</button><button id="signupTab" onclick="showSignup()">Crear cuenta</button></div><div id="authBody">${loginForm()}</div></section></div></div>`}
+function authScreen(){app.innerHTML=`<main class="authWrap lm-access-page"><div class="authCard"><section class="authBrand lm-login-brand"><img class="lm-login-logo" src="icons/icon-lm.svg" width="160" height="160" alt="L&amp;M Importadora"><h1>Inventario, ventas e importaciones en un solo lugar</h1></section><section class="authForm"><div class="authTabs"><button type="button" class="active" id="loginTab" onclick="showLogin()">Ingresar</button><button type="button" id="signupTab" onclick="showSignup()">Crear cuenta</button></div><div id="authBody">${loginForm()}</div></section></div></main>`}
 function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><button class="btn primary block" onclick="signIn()">Ingresar</button>`}
-function signupForm(){return `<h2>Crear cuenta</h2><p class="muted">Laura, Sergio u otro integrante puede crear su propio acceso.</p><div class="field"><label for="requestName">Tu nombre</label><input id="requestName" maxlength="120" autocomplete="name"></div><div class="field"><label for="requestCity">Tu sucursal</label><select id="requestCity"><option value="">Selecciona una ciudad</option>${state.branches.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></div><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" minlength="6"></div><div class="field"><label>Repetir contraseña</label><input id="password2" type="password" minlength="6"></div><button class="btn primary block" onclick="signUp()">Crear mi cuenta</button>`}
+function signupForm(){return `<h2>Crea tu acceso</h2><form id="lmSignupForm" onsubmit="return signUp(event)" novalidate>
+<div class="field"><label for="requestName">Tu nombre</label><input id="requestName" name="name" maxlength="120" autocomplete="name" required></div>
+<div class="field"><label for="requestCity">Tu sucursal</label><select id="requestCity" name="branch" required><option value="">Selecciona una ciudad</option>${state.branches.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select><button type="button" class="btn secondary" onclick="lmReloadSignupCities()" id="lmReloadCities" ${state.branches.length?'hidden':''}>Volver a cargar ciudades</button></div>
+<div class="field"><label for="email">Correo</label><input id="email" type="email" name="email" autocomplete="email" required></div>
+<div class="field"><label for="password">Contraseña (mínimo 8 caracteres)</label><input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required></div>
+<div class="field"><label for="password2">Repite tu contraseña</label><input id="password2" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required></div>
+<div id="lmSignupFeedback" role="status" aria-live="polite" tabindex="-1"></div><button id="lmSignupSubmit" type="submit" class="btn primary block">Crear mi cuenta</button></form>`}
 function showLogin(){byId('authBody').innerHTML=loginForm();byId('loginTab').classList.add('active');byId('signupTab').classList.remove('active')}
 function showSignup(){byId('authBody').innerHTML=signupForm();byId('signupTab').classList.add('active');byId('loginTab').classList.remove('active')}
 async function signIn(){const email=byId('email').value.trim(),password=byId('password').value;if(!email||!password)return toast('Completa correo y contraseña','error');const {error}=await db.auth.signInWithPassword({email,password});if(error)toast(error.message,'error')}
-async function signUp(){const email=byId('email').value.trim(),password=byId('password').value,p2=byId('password2').value;if(password!==p2)return toast('Las contraseñas no coinciden','error');const {data,error}=await db.auth.signUp({email,password});if(error)return toast(error.message,'error');if(!data.session)toast('Cuenta creada. Revisa tu correo para confirmar el acceso.');else toast('Cuenta creada correctamente')}
+function lmSignupNotice(form,message,error=false,field){
+ const note=form.querySelector('#lmSignupFeedback');if(!note)return;
+ note.textContent=message;
+ note.className=error?'notice lm-signup-error':'notice';
+ note.setAttribute('role',error?'alert':'status');
+ if(field){field.setAttribute('aria-invalid','true');field.focus()}else if(error){note.focus()}
+}
+async function lmReloadSignupCities(){
+ const button=byId('lmReloadCities'),form=byId('lmSignupForm');
+ if(!button||!form)return;
+ button.disabled=true;lmSignupNotice(form,'Cargando ciudades…');
+ try{await loadBranches();lmSignupNotice(form,state.branches.length?'Selecciona tu sucursal.':'No se pudieron cargar las ciudades. Comprueba tu conexión y reintenta.',!state.branches.length)}
+ catch{lmSignupNotice(form,'No se pudieron cargar las ciudades. Reintenta.',true)}
+ finally{button.disabled=false}
+}
+function signUp(event){
+ event?.preventDefault();
+ const form=byId('lmSignupForm');
+ if(form)void lmSendSignup(form);
+ return false;
+}
+async function lmSendSignup(form){
+ const field=id=>form.querySelector('#'+id),button=field('lmSignupSubmit');
+ if(!button||button.disabled)return;
+ for(const f of form.querySelectorAll('[aria-invalid]'))f.removeAttribute('aria-invalid');
+ const displayName=field('requestName').value.trim(),requestedBranch=field('requestCity').value;
+ const email=field('email').value.trim(),password=field('password').value,p2=field('password2').value;
+ if(!displayName)return lmSignupNotice(form,'Escribe tu nombre.',true,field('requestName'));
+ if(!requestedBranch)return lmSignupNotice(form,state.branches.length?'Selecciona una sucursal.':'No cargaron las ciudades. Toca Volver a cargar ciudades.',true,field('requestCity'));
+ if(!email||!field('email').validity.valid)return lmSignupNotice(form,'Escribe un correo válido.',true,field('email'));
+ if(password.length<8)return lmSignupNotice(form,'La contraseña debe tener al menos 8 caracteres.',true,field('password'));
+ if(password!==p2)return lmSignupNotice(form,'Las dos contraseñas no coinciden.',true,field('password2'));
+ button.disabled=true;button.textContent='Creando cuenta…';lmSignupNotice(form,'Enviando solicitud…');
+ let timer;
+ try{
+   const {data,error}=await Promise.race([
+     db.auth.signUp({email,password,options:{emailRedirectTo:'https://naturavidabo.github.io/IMPORTADORA-L-M/',data:{lm_display_name:displayName,lm_requested_branch:requestedBranch}}}),
+     new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('signup_timeout')),15000)})
+   ]);
+   if(error){
+     const messages={
+       email_address_invalid:'Escribe un correo válido.',
+       weak_password:'El servicio rechazó esa contraseña. Prueba una más larga.',
+       user_already_exists:'Este correo ya tiene una cuenta. Usa Ingresar.',
+       over_email_send_rate_limit:'Se alcanzó el límite de correos. Revisa tu bandeja y vuelve a intentar más tarde.',
+       over_request_rate_limit:'Hubo varios intentos. Espera un momento antes de volver a probar.',
+       signup_disabled:'No está habilitado el registro de cuentas.',
+       unexpected_failure:'No se pudo completar el registro. Intenta de nuevo más tarde.'
+     };
+     return lmSignupNotice(form,messages[error.code]||'No se pudo crear la cuenta. Revisa el correo y la conexión, o intenta ingresar si ya tienes acceso.',true);
+   }
+   if(data?.session){lmSignupNotice(form,'Cuenta creada. Abriendo tu solicitud de acceso…');return;}
+   lmSignupNotice(form,'Revisa tu correo para confirmar el acceso. Si ya tienes cuenta, entra desde Ingresar.');
+   field('password').value='';field('password2').value='';
+ }catch{
+   lmSignupNotice(form,'No llegó la confirmación. Revisa tu bandeja antes de volver a intentar.',true);
+ }finally{clearTimeout(timer);button.disabled=false;button.textContent='Crear mi cuenta'}
+}
 async function logout(){await db.auth.signOut()}
 
 function profileSetup(){
@@ -272,5 +353,5 @@ async function saveProduct(id=''){const product={name:byId('pname').value.trim()
 function closeModal(){if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,showLogin,showSignup,signIn,signUp,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
