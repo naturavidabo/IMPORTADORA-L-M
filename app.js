@@ -265,10 +265,15 @@ function lmBackToSaleProducts(){
 
 function hero(title,sub,actions=''){return `<section class="hero lm-view-head"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${actions?`<div class="heroActions">${actions}</div>`:''}</section>`}
 function thumb(p){const src=primaryImg(p);return `<div class="thumb">${src?`<img src="${esc(src)}" alt="">`:'📦'}</div>`}
+function lmStockLabel(stock, suffix){
+ const quantity=Number(stock)||0;
+ if(quantity<=0)return '<strong class="lm-stock-sold-out" style="display:inline-block;border:1px solid #b91c1c;background:#fee2e2;color:#991b1b;border-radius:.35em;padding:.15em .45em;font-weight:800">AGOTADO</strong>';
+ return '<span class="'+(quantity<=3?'low':'')+'">'+quantity+' '+suffix+'</span>';
+}
 function lmSaleCatalogRow(p){
  const d=inv(branch(),p.id), retail=num(d.price), wholesale=num(d.wholesale_price);
  const specs=[d.lm_specs,p.description].find(v=>typeof v==='string'&&v.trim())?.trim();
- return `<article class="product lm-sale-product">${thumb(p)}<div class="info"><b>${esc(p.name)}</b><span>${esc(p.variant||p.category||'General')}</span>${specs?`<small class="lm-sales-specs">${esc(specs)}</small>`:''}</div><div class="lm-sale-prices"><small>Unitario <b>${retail?money(retail):'Sin precio'}</b></small><small>Por mayor <b>${wholesale?money(wholesale):'Sin precio'}</b></small><small class="${d.stock<=3?'low':''}">${d.stock} disponibles</small></div><button type="button" class="miniBtn lm-add-product" aria-label="Agregar ${esc(p.name)}" ${!d.stock||(!retail&&!wholesale)?'disabled':''} onclick="addCart('${p.id}')">Agregar</button></article>`;
+ return `<article class="product lm-sale-product">${thumb(p)}<div class="info"><b>${esc(p.name)}</b><span>${esc(p.variant||p.category||'General')}</span>${specs?`<small class="lm-sales-specs">${esc(specs)}</small>`:''}</div><div class="lm-sale-prices"><small>Unitario <b>${retail?money(retail):'Sin precio'}</b></small><small>Por mayor <b>${wholesale?money(wholesale):'Sin precio'}</b></small>${lmStockLabel(d.stock,'disponibles')}</div><button type="button" class="miniBtn lm-add-product" aria-label="Agregar ${esc(p.name)}" ${Number(d.stock)<=0||(!retail&&!wholesale)?'disabled':''} onclick="addCart('${p.id}')">Agregar</button></article>`;
 }
 function lmSetSalePriceType(type){
  if(state.saleBusy||lmPendingSale()||!['retail','wholesale'].includes(type))return;
@@ -276,7 +281,7 @@ function lmSetSalePriceType(type){
  renderView();
  byId(type==='retail'?'lmRetailPrice':'lmWholesalePrice')?.focus({preventScroll:true});
 }
-function productRow(p,mode='normal'){const d=inv(branch(),p.id),sale=mode==='sale',price=sale?lmSalePrice(d):num(d.price);return `<article class="product ${sale?'lm-sale-product':''}">${thumb(p)}<div class="info"><b>${esc(p.name)}</b><span>${esc(p.variant||p.category||'General')}</span><small>${esc(p.code||'')} ${p.brand?'· '+esc(p.brand):''}</small></div><div class="numbers"><b>${price?money(price):'Sin precio'}</b><span class="${d.stock<=3?'low':''}">${d.stock} un.</span>${mode==='cost'?`<small>Puesto ${money(landed(d))}</small>`:''}</div>${sale?`<button type="button" class="miniBtn lm-add-product" aria-label="Agregar ${esc(p.name)}" ${!d.stock||!price?'disabled':''} onclick="addCart('${p.id}')">Agregar</button>`:''}${mode==='edit'?`<button class="miniBtn" onclick="event.stopPropagation();openProduct('${p.id}')">Ver ficha</button>`:''}</article>`}
+function productRow(p,mode='normal'){const d=inv(branch(),p.id),sale=mode==='sale',price=sale?lmSalePrice(d):num(d.price);return `<article class="product ${sale?'lm-sale-product':''}">${thumb(p)}<div class="info"><b>${esc(p.name)}</b><span>${esc(p.variant||p.category||'General')}</span><small>${esc(p.code||'')} ${p.brand?'· '+esc(p.brand):''}</small></div><div class="numbers"><b>${price?money(price):'Sin precio'}</b>${lmStockLabel(d.stock,'un.')}${mode==='cost'?`<small>Puesto ${money(landed(d))}</small>`:''}</div>${sale?`<button type="button" class="miniBtn lm-add-product" aria-label="Agregar ${esc(p.name)}" ${Number(d.stock)<=0||!price?'disabled':''} onclick="addCart('${p.id}')">Agregar</button>`:''}${mode==='edit'?`<button class="miniBtn" onclick="event.stopPropagation();openProduct('${p.id}')">Ver ficha</button>`:''}</article>`}
 
 function renderView(){
   const c=byId('content');if(!c)return;
