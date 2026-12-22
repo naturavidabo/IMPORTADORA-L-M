@@ -1,5 +1,5 @@
 const CFG=window.LM_CONFIG||{};
-const LM_RELEASE='1.6.25';
+const LM_RELEASE='1.6.26';
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
 const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
@@ -18,9 +18,9 @@ function lmHasCostBreakdown(d){return [d.logistics_cost,d.duty_cost,d.other_cost
 function lmUnitCostValue(d){return String(Math.round((landed(d)||num(d.cost))*100)/100)}
 function profitAt(price,d){return num(price)-landed(d)}
 function marginAt(price,d){price=num(price);return price?profitAt(price,d)/price*100:0}
-function stockValue(){return state.products.reduce((a,p)=>{const d=inv(branch(),p.id);return a+d.stock*landed(d)},0)}
-function potentialProfit(){return state.products.reduce((a,p)=>{const d=inv(branch(),p.id);return a+d.stock*profitAt(d.price,d)},0)}
-function activeProducts(){const q=state.search.trim().toLowerCase();return state.products.filter(p=>!q||[p.name,p.variant,p.code,p.description,p.category,p.brand,p.model].join(' ').toLowerCase().includes(q))}
+function stockValue(){return state.products.reduce((a,p)=>{const d=inv(branch(),p.id);return d.lm_archived?a:a+d.stock*landed(d)},0)}
+function potentialProfit(){return state.products.reduce((a,p)=>{const d=inv(branch(),p.id);return d.lm_archived?a:a+d.stock*profitAt(d.price,d)},0)}
+function activeProducts(){const q=state.search.trim().toLowerCase();return state.products.filter(p=>state.inventory.some(d=>d.product_id===p.id&&!d.lm_archived)&&(!q||[p.name,p.variant,p.code,p.description,p.category,p.brand,p.model].join(' ').toLowerCase().includes(q)))}
 function toast(msg,type='ok'){let t=document.createElement('div');t.className=`toast ${type}`;t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
 
 async function init(){
@@ -251,34 +251,95 @@ function lmVariantCard(group,mode){
  const quantity=group.reduce((sum,v)=>sum+Math.max(0,num(inv(branch(),v.id).stock)),0);
  const priceOf=v=>sale?lmSalePrice(inv(branch(),v.id)):num(inv(branch(),v.id).price);
  const prices=group.map(priceOf),same=prices.every(value=>value===prices[0]);
- const mayAdd=!sale&&mode==='edit'&&!!p.variant&&(state.profile?.role==='admin'||p.created_by===state.user?.id);
+ const mayAdd=!sale&&mode==='edit'&&(state.profile?.role==='admin'||p.created_by===state.user?.id);
  const locked=!!(state.saleBusy||lmPendingSale());
  const buttons=group.map(v=>{
   const d=inv(branch(),v.id),color=v.variant||'Sin color',price=priceOf(v),stock=num(d.stock),selected=Number(state.cart[v.id]||0);
   const label=esc(color),id=esc(v.id),badge=lmStockBadge(stock),priceText=!same?' <small>'+(price?money(price):'Sin precio')+'</small>':'';
   const count=group.filter(o=>String(o.variant||'').trim().toLowerCase()===String(v.variant||'').trim().toLowerCase()).length;
   const text=lmVariantColor(color)+' '+label+(count>1?' · '+esc(v.code):'');
-  if(!sale)return `<button type="button" class="btn secondary" onclick="openProduct('${id}')" style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left"><span>${text}${priceText}</span><b>${badge}</b></button>`;
+  if(!sale)return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid #dfd8c7;border-radius:10px"><span>${text}${priceText}</span><b>${badge}</b></div>`;
   return `<div class="lm-variant-qty" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid ${selected?'#c9a44f':'#dfd8c7'};border-radius:12px;background:${selected?'#fff4d5':'#fffdf8'}"><div><b>${text}</b><br><small>${badge}${priceText}</small></div><div role="group" aria-label="Cantidad ${label}" style="display:flex;align-items:center;gap:6px"><button type="button" class="btn secondary" aria-label="Quitar ${label}" style="min-width:38px;min-height:38px;padding:0" onclick="changeQty('${id}',-1)" ${locked||selected<=0?'disabled':''}>−</button><strong aria-live="polite" style="min-width:25px;text-align:center">${selected}</strong><button type="button" class="btn primary" aria-label="Agregar ${label}" style="min-width:38px;min-height:38px;padding:0" onclick="addCart('${id}')" ${locked||stock<=selected||price<=0?'disabled':''}>+</button></div></div>`;
  }).join('');
  const img=photo?`<img src="${esc(primaryImg(photo))}" alt="${esc(p.name)} · ${esc(photo.variant||'')}" style="display:block;width:100%;height:100%;object-fit:contain">`:'<span aria-label="Sin foto" style="font-size:3rem">📦</span>';
  const selectedTotal=group.reduce((sum,v)=>sum+Number(state.cart[v.id]||0),0);
- const photoAction=!sale&&mode==='edit'?`<button type="button" class="btn secondary" onclick="openProduct('${esc(photoTarget.id)}')">Editar ficha / fotos · ${esc(photoTarget.variant||'Estándar')}</button>`:'';
- return `<article class="lm-model-card card" style="display:grid;gap:10px;padding:12px;min-width:0;border-radius:16px;align-content:start"><div style="display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:400px;background:#f6f1e8;border-radius:12px;overflow:hidden" ${!sale&&mode==='edit'?`role="button" tabindex="0" aria-label="Editar fotos del modelo, ${esc(photoTarget.variant||'Estándar')}" onclick="openProduct('${esc(photoTarget.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProduct('${esc(photoTarget.id)}')}"`:''}>${img}</div><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small>${photo&&group.length>1?'<br><small>Foto de referencia: '+esc(photo.variant||'')+'</small>':''}</div><div style="text-align:right;font-weight:800;font-size:1.3rem">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<button type="button" class="btn secondary" onclick="lmOpenNewVariant('${esc(p.id)}')">+ Añadir color</button>`:''}</div></article>`;
+ const photoAction=!sale&&mode==='edit'?`<button type="button" class="btn secondary" onclick="lmOpenModelEditor('${esc(photoTarget.id)}')">Editar ficha</button>`:'';
+ return `<article class="lm-model-card card" style="display:grid;gap:10px;padding:12px;min-width:0;border-radius:16px;align-content:start"><div style="display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:400px;background:#f6f1e8;border-radius:12px;overflow:hidden">${img}</div><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small>${photo&&group.length>1?'<br><small>Foto de referencia: '+esc(photo.variant||'')+'</small>':''}</div><div style="text-align:right;font-weight:800;font-size:1.3rem">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<button type="button" class="btn secondary" onclick="lmArchiveModel('${esc(p.id)}')">Eliminar de Inventario</button>`:''}</div></article>`;
 }
 function lmModelGrid(list){if(list)list.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 280px),1fr));gap:14px;align-items:start';}
-function lmOpenNewVariant(id){
- const p=state.products.find(x=>x.id===id);if(!p||!p.variant||!(state.profile?.role==='admin'||p.created_by===state.user?.id))return;
- const d=inv(branch(),id);openProduct();
- const fields={pname:p.name,pcategory:p.category||'General',pbrand:p.brand||'',pmodel:p.model||'',pdesc:p.description||'',plmContents:d.lm_contents||'',plmDifferences:d.lm_differences||'',plmUnitCost:lmUnitCostValue(d),pprice:num(d.price),pwholesale:num(d.wholesale_price)};
- Object.entries(fields).forEach(([key,value])=>{byId(key).value=value;});
- const color=byId('pvariant'),code=byId('pcode');
- const prefix=String(p.code||'PRODUCTO').replace(/-[A-Z]{3}$/i,'');
- let lastSuggestion='';code.value='';
- color.addEventListener('input',()=>{const suffix=color.value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toUpperCase();if(!code.value||code.value===lastSuggestion){lastSuggestion=suffix?prefix+'-'+suffix:'';code.value=lastSuggestion;}});
- byId('pstock').value='0';byId('pcatalog').checked=false;byId('lmWholesaleEnabled').checked=num(d.wholesale_price)>0;lmToggleWholesale();
- byId('modal').querySelector('.modalhead h3').textContent='Añadir color · '+p.name;
- color.required=true;color.focus();
+function lmModelMembers(id){
+ const anchor=state.products.find(v=>v.id===id);if(!anchor)return [];
+ return state.products.filter(v=>lmVariantKey(v)===lmVariantKey(anchor)&&state.inventory.some(d=>d.product_id===v.id&&!d.lm_archived));
+}
+function lmOpenNewVariant(id){lmOpenModelEditor(id);const check=byId('lmMultiColor');if(check){check.checked=true;lmToggleColorForm();lmAddColorRow();}}
+async function lmArchiveModel(id){
+ const group=lmModelMembers(id);if(!group.length)return;
+ if(state.profile?.role!=='admin'&&!group.every(p=>p.created_by===state.user?.id))return toast('Sin permiso para retirar esta ficha','error');
+ if(group.some(p=>num(inv(branch(),p.id).stock)>0))return toast('La ficha tiene unidades disponibles. Corrige el stock a cero antes de retirarla.','error');
+ if(!window.confirm('¿Retirar '+group[0].name+' de tu inventario? Se conservarán las ventas y el historial.'))return;
+ const ids=group.map(p=>p.id),{data,error}=await db.rpc('lm_archive_model',{p_branch_id:branchId(),p_ids:ids});
+ await loadInventory();renderView();
+ if(error||Number(data)!==ids.length)return toast(error?.message||'La ficha cambió, revisa el stock.','error');
+ ids.forEach(id=>delete state.cart[id]);toast('Ficha retirada del inventario');
+}
+function lmOpenModelEditor(id){
+ const group=lmModelMembers(id),p=group.find(v=>v.id===id);if(!p)return;
+ openProduct(id);
+ if(!(state.profile?.role==='admin'||p.created_by===state.user?.id))return;
+ const main=byId('lmSaveProduct'),check=byId('lmMultiColor'),d=inv(branch(),id);
+ if(!main||!check)return;
+ main.dataset.groupId=id;
+ const snapshot=group.map(v=>({id:v.id,color:v.variant||'',stock:num(inv(branch(),v.id).stock),updated_at:inv(branch(),v.id).updated_at||null}));
+ main.dataset.groupRows=JSON.stringify(snapshot);
+ main.dataset.shared=JSON.stringify({name:p.name,category:p.category||'General',brand:p.brand||'',model:p.model||'',cost:Number(lmUnitCostValue(d)),price:num(d.price),wholesale_price:num(d.wholesale_price),contents:d.lm_contents||'',catalog:d.catalog_included!==false});
+ check.checked=group.length>1||group.some(v=>!!v.variant);
+ lmToggleColorForm();byId('lmColorRows').replaceChildren();
+ snapshot.forEach(v=>lmAddColorRow(v.color,v.stock,v));
+ lmColorTotal();
+ if(group.length>1)check.disabled=true;
+ byId('pcode').readOnly=true;
+ byId('modal').querySelector('.modalhead h3').textContent='Editar modelo';
+ const h=document.createElement('p');h.className='notice';h.textContent='Los colores, cantidades y fotos guardadas se conservan. Las fotos nuevas corresponden al color '+(p.variant||'estándar')+'.';
+ byId('modal').querySelector('.modalhead').after(h);
+ if(group.length>1){
+  const field=document.createElement('div');field.className='field';
+  field.innerHTML='<label for="lmPhotoVariant">Color de las fotos nuevas</label><select id="lmPhotoVariant">'+group.map(v=>`<option value="${esc(v.id)}" ${v.id===id?'selected':''}>${esc(v.variant||'Estándar')}</option>`).join('')+'</select>';
+  byId('lmPhotoStatus').before(field);const select=byId('lmPhotoVariant');select.dataset.last=id;select.onchange=()=>lmChangePhotoVariant(select);
+ }
+ const saved=group.flatMap(v=>state.images.filter(x=>x.product_id===v.id).map(x=>({image:x,color:v.variant||'Estándar'})));
+ const gallery=document.createElement('div');gallery.className='field';gallery.innerHTML='<strong>Fotos guardadas del modelo</strong><div style="display:grid;gap:8px">'+saved.map(({image,color})=>`<div data-saved-photo="${esc(image.id)}" style="display:flex;gap:8px;align-items:center"><img src="${esc(image.image_url)}" alt="${esc(color)}" style="width:64px;height:64px;object-fit:contain"><span style="flex:1">${esc(color)} · Foto ${esc(image.sort_order)}</span><button type="button" class="btn secondary" onclick="lmRemovePhoto('${esc(image.id)}','${esc(image.product_id)}')">Quitar foto</button></div>`).join('')+'</div>';
+ byId('lmPhotoStatus').after(gallery);
+}
+function lmPhotoTargetId(fallback){return byId('lmPhotoVariant')?.value||fallback;}
+function lmChangePhotoVariant(select){
+ const files=[...select.closest('.modal').querySelectorAll('.photoGrid input')];
+ if(files.some(x=>x.files?.length)&&!confirm('Cambiar el color descarta solo las fotos nuevas aún no guardadas. ¿Continuar?')){select.value=select.dataset.last;return;}
+ lmReleasePhotoPreviews();files.forEach(x=>x.value='');select.dataset.last=select.value;
+ for(let slot=1;slot<=3;slot++){const preview=document.querySelector('[data-photo-preview="'+slot+'"]'),saved=state.images.find(x=>x.product_id===select.value&&Number(x.sort_order)===slot);if(!preview)continue;preview.innerHTML=saved?`<img src="${esc(saved.image_url)}" alt="Foto guardada ${slot}">`:'<span>📷</span><small>Foto '+slot+'</small>';delete preview.dataset.original;}
+}
+async function lmRemovePhoto(photoId,productId){
+ const photo=state.images.find(x=>x.id===photoId&&x.product_id===productId);if(!photo)return;
+ if(!window.confirm('¿Quitar esta foto de la ficha? El stock y el precio no cambian.'))return;
+ const {data,error}=await db.from('product_images').delete().eq('id',photoId).eq('product_id',productId).select('id').maybeSingle();
+ if(error||!data)return toast(error?.message||'No se pudo quitar la foto.','error');
+ state.images=state.images.filter(x=>x.id!==photoId);
+ document.querySelector('[data-saved-photo="'+photoId+'"]')?.remove();
+ const main=byId('lmSaveProduct');
+ if(lmPhotoTargetId(main?.dataset.groupId)===productId){const preview=document.querySelector('[data-photo-preview="'+photo.sort_order+'"]'),input=byId('photo'+photo.sort_order);if(preview&&!input?.files?.length){preview.innerHTML='<span>📷</span><small>Foto '+photo.sort_order+'</small>';delete preview.dataset.original;}}
+ renderView();toast('Foto retirada de la ficha');
+}
+async function lmSaveGroup(button,status){
+ const id=button.dataset.groupId,initial=JSON.parse(button.dataset.shared),old=JSON.parse(button.dataset.groupRows);
+ const multi=byId('lmMultiColor').checked,rows=multi?[...document.querySelectorAll('.lm-color-entry')].map(row=>({id:row.dataset.id||null,color:row.querySelector('.lm-color-name').value,stock:row.querySelector('.lm-color-quantity').value})): [{id,color:'',stock:byId('pstock').value}];
+ if(rows.length<1)throw Error('Indica el stock.');
+ if(multi)lmReadColorEntries(rows.map(r=>({color:r.color,quantity:r.stock})));
+ const payload=rows.map(r=>{const prev=old.find(v=>v.id===r.id),q=Number(r.stock);if(!r.stock.trim()||!Number.isInteger(q)||q<0)throw Error('Revisa el stock');return {id:r.id,color:r.color.trim(),stock:q,expected_stock:prev?.stock,expected_color:prev?.color,expected_updated_at:prev?.updated_at};});
+ const next={name:byId('pname').value.trim(),category:byId('pcategory').value.trim()||'General',brand:byId('pbrand').value.trim(),model:byId('pmodel').value.trim(),cost:Number(byId('plmUnitCost').value),price:Number(byId('pprice').value),wholesale_price:Number(byId('pwholesale').value),contents:byId('plmContents').value.trim(),catalog:byId('pcatalog').checked};
+ if(!next.name||!Number.isFinite(next.cost)||next.cost<0||!Number.isFinite(next.price)||next.price<0||!Number.isFinite(next.wholesale_price)||next.wholesale_price<0)throw Error('Revisa nombre, costo y precios.');
+ const changes=Object.fromEntries(Object.entries(next).filter(([k,v])=>v!==initial[k]));
+ const changed=Object.keys(changes).length||payload.some(r=>!r.id||r.stock!==r.expected_stock||r.color!==r.expected_color);
+ if(changed){const {error}=await db.rpc('lm_edit_model_variants',{p_anchor:id,p_branch_id:branchId(),p_rows:payload,p_changes:changes});if(error)throw error;}
+ await lmSaveSelectedProductPhotos(lmPhotoTargetId(id),button,status);
 }
 function lmProductResults(mode,ps=activeProducts()){
   if(ps.length){
@@ -361,7 +422,7 @@ function renderMore(c){
   </div>`;
 }
 function renderSummary(c){
-  const units=state.inventory.reduce((sum,x)=>sum+num(x.stock),0);
+  const units=state.inventory.filter(d=>!d.lm_archived).reduce((sum,x)=>sum+num(x.stock),0);
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/La_Paz',year:'numeric',month:'2-digit',day:'2-digit'});
   const today=day.format(new Date());
   const todaySales=state.sales.filter(s=>!s.lm_voided_at&&s.created_at&&day.format(new Date(s.created_at))===today).reduce((sum,s)=>sum+num(s.total),0);
@@ -692,15 +753,15 @@ function lmPreviewPricing(){
  byId('lmPricePreview').textContent=['Costo unitario: '+money(base)+(expense?' · gasto de venta '+money(expense):''),show('Unitario',retail),show('Por mayor',wholesale)].join(' | ');
 }
 
-function lmAddColorRow(color='',quantity=0){
+function lmAddColorRow(color='',quantity=0,existing=null){
  const target=byId('lmColorRows');if(!target)return;
  const row=document.createElement('div');row.className='lm-color-entry';row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 86px 40px;gap:6px;align-items:center';
  row.innerHTML='<input aria-label="Color" class="lm-color-name" placeholder="Ej.: Rosado" maxlength="45"><input aria-label="Cantidad" class="lm-color-quantity" type="number" min="0" max="999999" step="1"><button type="button" class="btn secondary" aria-label="Quitar color" style="padding:4px">×</button>';
  row.querySelector('.lm-color-name').value=color;row.querySelector('.lm-color-quantity').value=quantity;
- row.querySelector('button').onclick=()=>{row.remove();lmColorTotal();};row.addEventListener('input',lmColorTotal);target.append(row);lmColorTotal();
+ if(existing){row.dataset.id=existing.id;row.querySelector('button').remove();}else row.querySelector('button').onclick=()=>{row.remove();lmColorTotal();};row.addEventListener('input',lmColorTotal);target.append(row);lmColorTotal();
 }
 function lmColorTotal(){const rows=[...document.querySelectorAll('.lm-color-entry')];byId('lmColorTotal').textContent=rows.reduce((sum,r)=>sum+Math.max(0,Math.floor(num(r.querySelector('.lm-color-quantity').value))),0)+' unidades';}
-function lmToggleColorForm(){const on=byId('lmMultiColor').checked;byId('lmColorPanel').hidden=!on;byId('pstock').closest('.field').hidden=on;byId('pvariant').closest('.field').hidden=on;if(on&&!byId('lmColorRows').children.length)lmAddColorRow();}
+function lmToggleColorForm(){const on=byId('lmMultiColor').checked;byId('lmColorPanel').hidden=!on;byId('pstock').closest('.field').hidden=on;byId('pvariant').closest('.field').hidden=true;if(on&&!byId('lmColorRows').children.length)lmAddColorRow();}
 function lmToggleWholesale(){const on=byId('lmWholesaleEnabled').checked;byId('pwholesale').closest('.field').hidden=!on;if(!on)byId('pwholesale').value='0';}
 function lmReadColorEntries(rows){
  const seen=new Set();return rows.map(row=>{
@@ -720,10 +781,10 @@ async function lmSaveModelColors(product,cost,button,status){
  // One set of photos, stored on the representative variant. The group card reuses it.
  await lmSaveSelectedProductPhotos(data[0].product_id,button,status);
 }
-function openProduct(id=''){const p=id?state.products.find(x=>x.id===id):null,d=p?inv(branch(),id):inv(branch(),'');const canEditBase=!p||state.profile?.role==='admin'||p.created_by===state.user.id;const im=p?state.images.filter(x=>x.product_id===p.id):[];lmReleasePhotoPreviews();byId('modal').innerHTML=`<div class="modalback"><div class="modal"><div class="modalhead"><div><h3>${p?'Editar producto':'Nuevo producto'}</h3><small>Hasta tres fotografías por producto.</small></div><button class="close" onclick="closeModal()">×</button></div><div class="grid2"><section><div class="field"><label>Nombre</label><input id="pname" value="${esc(p?.name||'')}" required></div><div class="field"><label for="pvariant">Color / variante</label><input id="pvariant" value="${esc(p?.variant||'')}" placeholder="Ej.: Rosado"></div><details class="lm-ux-details"><summary>Identificación opcional</summary><div class="field"><label for="pcode">Código interno (automático si lo dejas vacío)</label><input id="pcode" value="${esc(p?.code||(!id?'LM-'+crypto.randomUUID().slice(0,10).toUpperCase():''))}"></div><div class="field"><label>Categoría</label><input id="pcategory" value="${esc(p?.category||'General')}"></div><div class="field"><label>Marca</label><input id="pbrand" value="${esc(p?.brand||'')}"></div><div class="field"><label>Modelo</label><input id="pmodel" value="${esc(p?.model||'')}"></div></details><input type="hidden" id="pdesc" value="${esc(p?.description||'')}"><input type="hidden" id="plmSpecs" value="${esc(d.lm_specs||'')}"><input type="hidden" id="plmDifferences" value="${esc(d.lm_differences||'')}"></section><section><div class="photoGrid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))">${[0,1,2].map(i=>`<label class="photoSlot"><div data-photo-preview="${i+1}">${im.some(x=>Number(x.sort_order)===i+1)?`<img src="${esc(im.find(x=>Number(x.sort_order)===i+1).image_url)}" alt="Foto guardada ${i+1}">`:`<span aria-hidden="true">📷</span><small>Foto ${i+1}</small>`}</div><input id="photo${i+1}" type="file" aria-label="Seleccionar foto ${i+1}" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="display:block;width:100%;max-width:100%;min-width:0;font-size:12px;padding:6px 0;cursor:pointer"></label>`).join('')}</div><p id="lmPhotoStatus" role="status" aria-live="polite"></p><small>Usa «Seleccionar archivo» debajo de cada recuadro para abrir la galería.</small>${p&&canEditBase?`<button type="button" class="btn secondary block" id="lmSavePhotosOnly" onclick="lmSavePhotosOnly('${id}')">Guardar solo fotos</button>`:''}<div class="field"><label>Stock</label><input id="pstock" type="number" min="0" value="${d.stock||0}"></div>${!id?`<label class="check"><input type="checkbox" id="lmMultiColor" onchange="lmToggleColorForm()"> Este modelo tiene varios colores</label><div id="lmColorPanel" hidden><div id="lmColorRows" style="display:grid;gap:8px"></div><button type="button" class="btn secondary" onclick="lmAddColorRow()">+ Añadir color</button><strong id="lmColorTotal">0 unidades</strong></div>`:''}<div class="field"><label for="plmUnitCost">Costo unitario puesto en el país (Bs)</label><input id="plmUnitCost" type="number" min="0" step="0.01" inputmode="decimal" data-sale-expense="${num(d.lm_sell_expense)}" data-original-cost="${p?lmUnitCostValue(d):''}" value="${p?lmUnitCostValue(d):''}" placeholder="0,00" required ${lmHasCostBreakdown(d)?'readonly':''}>${lmHasCostBreakdown(d)?'<small>Este costo incluye gastos ya registrados. El desglose se conserva en Compras e importaciones.</small>':''}</div>
+function openProduct(id=''){const p=id?state.products.find(x=>x.id===id):null,d=p?inv(branch(),id):inv(branch(),'');const canEditBase=!p||state.profile?.role==='admin'||p.created_by===state.user.id;const im=p?state.images.filter(x=>x.product_id===p.id):[];lmReleasePhotoPreviews();byId('modal').innerHTML=`<div class="modalback"><div class="modal"><div class="modalhead"><div><h3>${p?'Editar producto':'Nuevo producto'}</h3><small>Hasta tres fotografías por producto.</small></div><button class="close" onclick="closeModal()">×</button></div><div class="grid2"><section><div class="field"><label>Nombre</label><input id="pname" value="${esc(p?.name||'')}" required></div><div class="field"><label for="pvariant">Color / variante</label><input id="pvariant" value="${esc(p?.variant||'')}" placeholder="Ej.: Rosado"></div><details class="lm-ux-details"><summary>Identificación opcional</summary><div class="field"><label for="pcode">Código interno (automático si lo dejas vacío)</label><input id="pcode" value="${esc(p?.code||(!id?'LM-'+crypto.randomUUID().slice(0,10).toUpperCase():''))}"></div><div class="field"><label>Categoría</label><input id="pcategory" value="${esc(p?.category||'General')}"></div><div class="field"><label>Marca</label><input id="pbrand" value="${esc(p?.brand||'')}"></div><div class="field"><label>Modelo</label><input id="pmodel" value="${esc(p?.model||'')}"></div></details><input type="hidden" id="pdesc" value="${esc(p?.description||'')}"><input type="hidden" id="plmSpecs" value="${esc(d.lm_specs||'')}"><input type="hidden" id="plmDifferences" value="${esc(d.lm_differences||'')}"></section><section><div class="photoGrid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))">${[0,1,2].map(i=>`<label class="photoSlot"><div data-photo-preview="${i+1}">${im.some(x=>Number(x.sort_order)===i+1)?`<img src="${esc(im.find(x=>Number(x.sort_order)===i+1).image_url)}" alt="Foto guardada ${i+1}">`:`<span aria-hidden="true">📷</span><small>Foto ${i+1}</small>`}</div><input id="photo${i+1}" type="file" aria-label="Seleccionar foto ${i+1}" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="display:block;width:100%;max-width:100%;min-width:0;font-size:12px;padding:6px 0;cursor:pointer"></label>`).join('')}</div><p id="lmPhotoStatus" role="status" aria-live="polite"></p><small>Usa «Seleccionar archivo» debajo de cada recuadro para abrir la galería.</small>${p&&canEditBase?`<button type="button" class="btn secondary block" id="lmSavePhotosOnly" onclick="lmSavePhotosOnly('${id}')">Guardar solo fotos</button>`:''}<div class="field"><label>Stock único (unidades)</label><input id="pstock" type="number" min="0" value="${d.stock||0}"></div>${canEditBase?`<label class="check"><input type="checkbox" id="lmMultiColor" onchange="lmToggleColorForm()"> Stock por colores (desactivado: stock único)</label><div id="lmColorPanel" hidden><div id="lmColorRows" style="display:grid;gap:8px"></div><button type="button" class="btn secondary" onclick="lmAddColorRow()">+ Añadir color</button><strong id="lmColorTotal">0 unidades</strong></div>`:''}<div class="field"><label for="plmUnitCost">Costo unitario puesto en el país (Bs)</label><input id="plmUnitCost" type="number" min="0" step="0.01" inputmode="decimal" data-sale-expense="${num(d.lm_sell_expense)}" data-original-cost="${p?lmUnitCostValue(d):''}" value="${p?lmUnitCostValue(d):''}" placeholder="0,00" required ${lmHasCostBreakdown(d)?'readonly':''}>${lmHasCostBreakdown(d)?'<small>Este costo incluye gastos ya registrados. El desglose se conserva en Compras e importaciones.</small>':''}</div>
  <label class="check"><input type="checkbox" id="lmWholesaleEnabled" ${num(d.wholesale_price)>0?'checked':''} onchange="lmToggleWholesale()"> Activar precio mayorista (opcional)</label><div class="grid2"><div class="field"><label for="pprice">Precio unitario (Bs)</label><input id="pprice" type="number" min="0" step="0.01" inputmode="decimal" value="${d.price||0}"></div><div class="field"><label for="pwholesale">Precio por mayor (Bs)</label><input id="pwholesale" type="number" min="0" step="0.01" inputmode="decimal" value="${d.wholesale_price||0}"></div></div>
  <button type="button" class="btn secondary" onclick="lmPreviewPricing()">Ver ganancia estimada</button><div id="lmPricePreview" aria-live="polite"></div><label class="check"><input id="pcatalog" type="checkbox" ${d.catalog_included!==false?'checked':''}> Incluir en catálogo PDF</label></section></div><div class="field"><label for="plmContents">Descripción del producto (opcional)</label><textarea id="plmContents" rows="6" placeholder="Pegá las características, accesorios y lista completa. Conservamos los saltos de línea para el PDF.">${esc(d.lm_contents||'')}</textarea></div><button class="btn primary block" id="lmSaveProduct" onclick="saveProduct('${id}')">Guardar producto</button></div></div>`;
- lmToggleWholesale();
+ lmToggleWholesale();if(!id&&byId('pvariant'))byId('pvariant').closest('.field').hidden=true;
  for(let slot=1;slot<=3;slot++){
    const input=byId('photo'+slot);
    input.addEventListener('change',()=>lmPreviewProductPhoto(input,slot));
@@ -781,7 +842,7 @@ async function lmSavePhotosOnly(id){
  if(!files.some(input=>input.files?.length)){status.textContent='Primero selecciona al menos una foto.';return;}
  photoButton.disabled=true;main.disabled=true;photoButton.textContent='Subiendo fotos…';
  files.forEach(input=>input.disabled=true);
- try{await lmSaveSelectedProductPhotos(id,photoButton,status)}
+ try{await lmSaveSelectedProductPhotos(lmPhotoTargetId(id),photoButton,status)}
  catch(error){status.textContent=error?.message||'No se pudieron guardar las fotos.';toast(status.textContent,'error')}
  finally{if(photoButton.isConnected){files.forEach(input=>input.disabled=false);photoButton.disabled=false;main.disabled=false;photoButton.textContent='Guardar solo fotos'}}
 }
@@ -798,6 +859,7 @@ async function saveProduct(id=''){
 }
 async function lmSaveProductForm(id,button,status){
  if(button.dataset.savedId)return lmSaveSelectedProductPhotos(button.dataset.savedId,button,status);
+ if(button.dataset.groupId)return lmSaveGroup(button,status);
  const product={name:byId('pname').value.trim(),variant:byId('pvariant').value.trim()||null,category:byId('pcategory').value.trim()||'General',brand:byId('pbrand').value.trim()||null,model:byId('pmodel').value.trim()||null,code:byId('pcode').value.trim()||(id?state.products.find(x=>x.id===id)?.code||'':'LM-'+crypto.randomUUID().slice(0,16).toUpperCase()),description:byId('pdesc').value.trim()||null,active:true,created_by:id?(state.products.find(x=>x.id===id)?.created_by||state.user.id):state.user.id};if(!product.name||!product.code){status.textContent='Completa el nombre para guardar el producto.';byId(product.name?'pcode':'pname')?.focus();return}const costInput=byId('plmUnitCost'),cost=Number(costInput.value),prior=id?inv(branch(),id):null;
  if(!id&&byId('pvariant').required&&!product.variant){status.textContent='Escribe el nuevo color. Si solo quieres agregar fotos, vuelve a la ficha existente.';byId('pvariant').focus();return;}
  if(costInput.value.trim()===''||!Number.isFinite(cost)||cost<0||cost>9999999999||Math.abs(cost*100-Math.round(cost*100))>0.0001){
@@ -836,5 +898,5 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmSavePhotosOnly,lmOpenNewVariant,lmAddColorRow,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmSavePhotosOnly,lmOpenModelEditor,lmArchiveModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();

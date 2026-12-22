@@ -158,3 +158,12 @@ nav button.active,nav button.active:before,.btn.secondary,.miniBtn,.netButton{
  .lm-sales-view .lm-sale-product{padding:8px;row-gap:3px}
  .lm-sales-view .lm-sale-product .lm-add-product{min-height:44px}
 }
+
+/* L&M 1.6.26: más cálido, con contraste y espacio para las fotos. */
+:root{--lm-ivory:#fbf3e2;--lm-paper:#fffdf8;--lm-neutral:#f5e6c7;--lm-line:#e5d4ad;--lm-ink:#342b20;--lm-muted:#65563f;--lm-action:#e5be64;--lm-action-hover:#d8ac4c}
+html,body,.authWrap{background:linear-gradient(180deg,#fff8e9,#f6e7cb)!important}
+.topbar{background:#fff2d5!important;border-color:#dfbd75!important}
+.lm-model-card{background:#fffdf8!important;border-color:#e4ce9f!important;box-shadow:0 6px 18px #9b793118!important}
+.btn.secondary,.miniBtn,.netButton{background:#f6e8c9!important;border-color:#d9bb76!important;color:#493718!important}
+.btn.primary{background:#e5be64!important;color:#322715!important}
+.lm-variant-qty{border-color:#e1cda5}

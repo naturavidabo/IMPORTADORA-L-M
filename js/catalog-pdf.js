@@ -6,7 +6,7 @@ function lmCatalogRows(mode){
   const byGroup=new Map();
   for(const p of state.products){
     const d=state.inventory.find(i=>i.product_id===p.id&&i.branch_id===branchId());
-    if(!d||d.catalog_included===false||Number(d.stock)<=0||p.catalog_visible===false)continue;
+    if(!d||d.lm_archived||d.catalog_included===false||Number(d.stock)<=0||p.catalog_visible===false)continue;
     const price=Number(mode==='wholesale'?d.wholesale_price:d.price);
     if(mode!=='none'&&price<=0)continue;
     const description=[p.description,d.lm_specs,d.lm_contents,d.lm_differences].map(v=>typeof v==='string'?v.trim():'').filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join('\n\n');
