@@ -24,7 +24,7 @@ async function lmCatalogImage(src){
   try{
     const url=new URL(src);
     const allowed=new URL(window.LM_CONFIG.SUPABASE_URL);
-    if(url.origin!==allowed.origin||!url.pathname.startsWith('/storage/v1/object/public/product-images/'))return null;
+    if(url.origin!==allowed.origin||!['/storage/v1/object/public/product-images/','/storage/v1/object/sign/product-images/'].some(prefix=>url.pathname.startsWith(prefix)))return null;
     const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(7500)});
     if(!response.ok)return null;
     const blob=await response.blob();
