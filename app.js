@@ -1,5 +1,5 @@
 const CFG=window.LM_CONFIG||{};
-const LM_RELEASE='1.6.31';
+const LM_RELEASE='1.6.32';
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
 const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
@@ -218,7 +218,7 @@ async function saveProfile(){const user=state.user?.id;await loadProfile();if(st
 
 const navItems=[['Ventas','Vender','🛒'],['Inventario','Inventario','▣'],['Más','Más','⋯']];
 const navGroup=view=>['Inventario','Importaciones','Catálogo'].includes(view)?'Inventario':view==='Ventas'?'Ventas':'Más';
-const lmViews=['Ventas','Inventario','Importaciones','Catálogo','Más','Ajustes','Resumen','Historial de ventas'];
+const lmViews=['Ventas','Inventario','Importaciones','Catálogo','Más','Ajustes','Resumen','Historial de ventas','Gastos','Apariencia','Seguridad'];
 function shell(){
   window.LMAppearance?.setAccount(state.user?.id);
   const current=navGroup(state.view);
@@ -278,8 +278,9 @@ function lmVariantCard(group,mode){
  const img=photo?`<img src="${esc(primaryImg(photo))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:'<span aria-label="Sin foto" style="font-size:3rem">📦</span>';
  const selectedTotal=group.reduce((sum,v)=>sum+Number(state.cart[v.id]||0),0);
  const photoAction=!sale&&mode==='edit'?`<button type="button" class="btn secondary" onclick="lmOpenModelEditor('${esc(photoTarget.id)}')">Editar ficha</button>`:'';
- return `<article class="lm-model-card card"><div class="lm-model-photo">${img}</div><div class="lm-model-heading"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small></div><div class="lm-model-price">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<details class="lm-model-more"><summary>Más opciones</summary><button type="button" class="btn secondary" onclick="lmChooseModelRemoval('${esc(p.id)}')">Retirar del inventario</button></details>`:''}</div></article>`;
+ return `<article class="lm-model-card card"><button type="button" class="lm-model-photo" aria-label="Ampliar foto de ${esc(p.name)}" onclick="lmOpenPhoto(\'${esc(photoTarget.id)}\')" ${photo?'':'disabled'}>${img}${photo?'<span class="lm-photo-expand">↗</span>':''}</button><div class="lm-model-body"><div class="lm-model-heading"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small></div><div class="lm-model-price">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${quantity>0&&quantity<=2?'<span class="lm-low-stock">Stock bajo</span>':''}${photoAction}<div class="lm-model-controls">${buttons}${mayAdd?`<details class="lm-model-more"><summary>Más opciones</summary><button type="button" class="btn secondary" onclick="lmChooseModelRemoval('${esc(p.id)}')">Retirar del inventario</button></details>`:''}</div></div></article>`;
 }
+function lmOpenPhoto(id){const p=state.products.find(v=>v.id===id);if(!p||!state.user)return;const photos=[...new Set(lmModelMembers(id).flatMap(v=>imgs(v.id)).filter(Boolean))];if(!photos.length&&primaryImg(p))photos.push(primaryImg(p));if(!photos.length)return;const root=byId('modal');if(!root)return;root.innerHTML=`<div class="modalback lm-photo-back"><section class="modal lm-photo-viewer" role="dialog" aria-modal="true" aria-label="Fotografías del producto"><div class="modalhead"><h3>${esc(p.name)}</h3><button type="button" class="btn secondary" onclick="closeModal()" aria-label="Cerrar fotografía">✕</button></div><div class="lm-photo-gallery">${photos.map(src=>`<img src="${esc(src)}" alt="${esc(p.name)}" loading="lazy">`).join('')}</div></section></div>`;root.querySelector('button')?.focus();}
 function lmModelGrid(list){if(list){list.removeAttribute('style');list.classList.add('lm-compact-grid');}}
 function lmModelMembers(id){
  const anchor=state.products.find(v=>v.id===id);if(!anchor)return [];
@@ -438,18 +439,46 @@ function renderView(){
     case 'Importaciones': return renderImports(c);
     case 'Catálogo': return renderCatalog(c,activeProducts());
     case 'Ajustes': return renderSettings(c);
+    case 'Apariencia': return renderAppearance(c);
+    case 'Seguridad': return renderSecurity(c);
+    case 'Gastos': return renderExpenses(c);
     case 'Resumen': return renderSummary(c);
     case 'Historial de ventas': return lmRenderSalesHistory(c);
     case 'Más': return renderMore(c);
   }
 }
+function lmPremiumMenu(icon,label,sub,action){return `<button type="button" class="lm-premium-menu" onclick="${action}"><span class="lm-menu-icon" aria-hidden="true">${icon}</span><span><b>${label}</b><small>${sub}</small></span><span class="lm-chevron" aria-hidden="true">›</span></button>`;}
 function renderMore(c){
-  c.innerHTML=hero('Más','')+`<div class="lm-menu-grid lm-menu-stack">
-    ${lmMenuRow('Historial de ventas','Busca ventas y recupera sus recibos',"go('Historial de ventas')")}
-    ${lmMenuRow('Resumen del negocio','Ventas, ganancias y movimiento por producto',"go('Resumen')")}
-    ${lmMenuRow('Mi perfil','Cuenta y preferencias',"go('Ajustes')")}
-  </div>`;
+ c.innerHTML=hero('Más','Tu espacio comercial')+`<h2 class="lm-menu-section">MI NEGOCIO</h2><div class="lm-menu-stack lm-premium-menu-list">
+ ${lmPremiumMenu('↗','Balance empresarial','Ventas, ganancias y rendimiento',"go('Resumen')")}
+ ${lmPremiumMenu('≡','Historial de ventas','Movimientos y recibos',"go('Historial de ventas')")}
+ ${lmPremiumMenu('▤','Gastos del negocio','Registra gastos operativos',"go('Gastos')")}
+ ${lmPremiumMenu('▣','Compras e importaciones','Lotes y costos',"go('Importaciones')")}
+ ${lmPremiumMenu('▧','Catálogo digital','Presentación para clientes',"go('Catálogo')")}
+ </div><h2 class="lm-menu-section">PERSONALIZACIÓN Y SEGURIDAD</h2><div class="lm-menu-stack lm-premium-menu-list">
+ ${lmPremiumMenu('◎','Mi perfil','Datos comerciales',"go('Ajustes')")}
+ ${lmPremiumMenu('◉','Apariencia','Elige tu estilo',"go('Apariencia')")}
+ ${lmPremiumMenu('◇','Cuenta y seguridad','Contraseña y sesión',"go('Seguridad')")}
+ </div>`;
 }
+function renderAppearance(c){c.innerHTML=lmBack('Más','Más')+hero('Apariencia','Elige tu estilo')+'<section class="card"><p class="muted">Preferencia de esta cuenta en este dispositivo.</p><div id="lmAppearanceOptions"></div></section>';window.LMAppearance?.render(byId('lmAppearanceOptions'));}
+function renderSecurity(c){c.innerHTML=lmBack('Más','Más')+hero('Cuenta y seguridad','Protege tu acceso')+`<section class="card"><p>${esc(state.user?.email||'')}</p><p class="muted">Tu inventario y ventas pertenecen a tu espacio independiente.</p><button class="btn primary block" onclick="logout()">Cerrar sesión</button><p class="muted">Para recuperar tu contraseña, utiliza «Olvidé mi contraseña» desde la pantalla de ingreso.</p></section>`;}
+function renderExpenses(c){
+ c.innerHTML=lmBack('Más','Más')+hero('Gastos del negocio','Registra egresos operativos')+`<section class="card"><form id="lmExpenseForm"><div class="field"><label for="lmExpenseDate">Fecha</label><input id="lmExpenseDate" type="date" required value="${lmBalanceDay(new Date())}"></div><div class="field"><label for="lmExpenseLabel">Concepto</label><input id="lmExpenseLabel" maxlength="120" required placeholder="Transporte, publicidad…"></div><div class="field"><label for="lmExpenseAmount">Importe (Bs)</label><input id="lmExpenseAmount" type="number" min="0.01" max="99999999" step=".01" required></div><button class="btn primary block" type="submit">Registrar gasto</button></form></section><section class="card" id="lmExpensesList"><p>Cargando gastos…</p></section>`;
+ byId('lmExpenseForm').addEventListener('submit',lmSaveExpense);void lmReadExpenses();
+}
+async function lmReadExpenses(){
+ const root=byId('lmExpensesList'),owner=state.user?.id,space=branchId();if(!root||!space)return;
+ try{const {data,error}=await db.from('lm_business_expenses').select('id,expense_date,label,amount').eq('branch_id',space).order('expense_date',{ascending:false}).order('created_at',{ascending:false}).limit(100);if(error)throw error;if(!root.isConnected||owner!==state.user?.id||space!==branchId())return;
+ root.innerHTML='<h3>Últimos gastos</h3>'+((data||[]).map(x=>`<div class="lm-balance-product"><div><b>${esc(x.label)}</b><small>${esc(x.expense_date)}</small></div><div><b>${money(x.amount)}</b><button type="button" class="btn secondary" onclick="lmRemoveExpense('\${esc(x.id)}')">Eliminar</button></div></div>`).join('')||'<p class="muted">Sin gastos registrados.</p>');}catch{if(root.isConnected)root.textContent='No se pudieron cargar los gastos.';}
+}
+async function lmSaveExpense(e){
+ e.preventDefault();const form=e.currentTarget,owner=state.user?.id,space=branchId(),button=form.querySelector('button'),date=byId('lmExpenseDate').value,label=byId('lmExpenseLabel').value.trim(),amount=Number(byId('lmExpenseAmount').value);
+ if(button.disabled||!owner||!space||!label||!date||!Number.isFinite(amount)||amount<=0)return;
+ button.disabled=true;try{const {error}=await db.from('lm_business_expenses').insert({branch_id:space,created_by:owner,expense_date:date,label,amount});if(error)throw error;if(form.isConnected&&owner===state.user?.id){form.reset();byId('lmExpenseDate').value=lmBalanceDay(new Date());toast('Gasto registrado');await lmReadExpenses();}}catch{if(form.isConnected)toast('No se pudo registrar el gasto','error')}finally{button.disabled=false}
+}
+async function lmRemoveExpense(id){const owner=state.user?.id,space=branchId();if(!owner||!space||!confirm('¿Eliminar este gasto del balance?'))return;const {error}=await db.from('lm_business_expenses').delete().eq('id',id).eq('branch_id',space);if(owner!==state.user?.id)return;if(error)return toast('No se pudo eliminar','error');await lmReadExpenses();}
+
 let lmBalanceDays=30;
 function renderSummary(c){
  c.innerHTML=lmBack('Más','Más')+hero('Balance del negocio',esc(branch()))+`<div class="lm-balance-controls" role="group" aria-label="Periodo">${[7,30,90].map(n=>'<button type="button" class="btn secondary" aria-pressed="'+(n===lmBalanceDays)+'" onclick="lmSetBalanceDays('+n+')">'+n+' días</button>').join('')}</div><div id="lmBalanceData" role="status" aria-live="polite"><p class="notice">Cargando movimientos…</p></div>`;
@@ -490,6 +519,7 @@ function renderSales(c,ps){
  const price=d=>priceType==='wholesale'?num(d.wholesale_price):num(d.price);
  const missing=items.some(([id])=>!price(inv(branch(),id)));
  const total=items.reduce((a,[id,q])=>a+price(inv(branch(),id))*q,0);
+ const dockUnits=pending?.p_items?.reduce((a,item)=>a+Number(item.quantity||0),0)||units;
  const pendingTotal=pending?.p_items?.reduce((a,item)=>a+Number(item.expected_price)*Number(item.quantity),0);
  const shownTotal=pending&&Number.isFinite(pendingTotal)?money(pendingTotal):missing?'Falta precio':money(total);
  const lock=pending||state.saleBusy?'disabled':'';
@@ -507,7 +537,7 @@ function renderSales(c,ps){
 
  <button type="button" class="btn primary block" id="lmSaleSubmit" ${state.saleBusy||(!pending&&(!total||missing))?'disabled':''} onclick="completeSale()">${pending?'Recuperar venta pendiente':'Confirmar venta'}</button>`:''}
  </aside></div>
- ${!state.saleCartOpen&&(units||pending)?`<div class="lm-cart-dock"><button type="button" class="btn primary" onclick="lmJumpToCart()"><span style="display:flex;align-items:center;gap:8px">${lmCartIcon()}${pending?'Revisar venta pendiente':'Continuar · '+units+(units===1?' unidad':' unidades')}</span>${units?`<strong>${shownTotal}</strong>`:''}</button></div>`:''}`;
+ ${!state.saleCartOpen&&(units||pending)?`<div class="lm-cart-dock" aria-live="polite"><button type="button" class="btn primary" onclick="lmJumpToCart()"><span class="lm-cart-bubble">${lmCartIcon()}<span class="lm-cart-count">${dockUnits}</span></span><span class="lm-cart-label"><b>${pending?'Venta pendiente':'Ver carrito'}</b><small>${dockUnits} ${dockUnits===1?'unidad':'unidades'}</small></span><strong>${shownTotal}</strong><span aria-hidden="true">›</span></button></div>`:''}`;
 }
 
 function addCart(id){if(state.saleBusy||lmPendingSale())return toast('Revisa primero la venta pendiente.','error');const d=inv(branch(),id);if(d.stock<1)return toast('Producto sin stock','error');state.cart[id]=Math.min((state.cart[id]||0)+1,d.stock);renderView()}
@@ -538,10 +568,10 @@ async function completeSale(){
     try{sessionStorage.removeItem(key)}catch{/* The same request ID remains safe to retry. */}
     if(key!==lmPendingKey())return;
     state.cart={};state.saleCartOpen=false;state.saleCustomer='';
-    state.lastSaleReceipt=data;
+    state.lastSaleReceipt={...data,branch:branch()};
     if(state.view==='Ventas'){
       renderView();
-      try{openSaleReceipt(data,{confirmed:true})}
+      try{openSaleReceipt(state.lastSaleReceipt,{confirmed:true})}
       catch{toast('Venta registrada. Abre el recibo desde «Último recibo».')}
     }else{
       toast('Venta registrada. El recibo está en Historial de ventas.');
@@ -595,7 +625,7 @@ async function lmOpenHistoricalReceipt(id,button){
 function lmReceiptShort(id){return String(id||'').replace(/-/g,'').slice(0,8).toUpperCase()||'S/N'}
 function lmReceiptHTML(r){
  const lines=(r.items||[]).map(i=>`<div class="lm-receipt-line"><div><b>${esc(i.label||'Producto')}</b><small>${esc(i.quantity)} × ${money(i.price)}</small></div><strong>${money(Number(i.price)*Number(i.quantity))}</strong></div>`).join('');
- return `<section class="lm-digital-receipt" aria-label="Recibo de venta"><div class="lm-receipt-logo">L&amp;M</div><header><h2>IMPORTADORA L&amp;M</h2><small>RECIBO DE VENTA · N.º ${esc(lmReceiptShort(r.id))}</small></header>${r.voided_at?`<p class="notice">VENTA ANULADA · ${esc(r.void_reason||'No vigente')}</p>`:''}<div class="lm-receipt-meta"><span>${esc(lmSaleDate(r.created_at))}</span><span>${esc(r.branch||'')}</span><span>${esc(r.customer||'Cliente no identificado')}</span><span>${r.price_type==='wholesale'?'Por mayor':'Precio unitario'}</span></div><div class="lm-receipt-lines">${lines}</div>${Number(r.discount)>0?`<div class="costline"><span>Descuento</span><b>${money(r.discount)}</b></div>`:''}<div class="lm-receipt-total"><span>TOTAL</span><strong>${money(r.total)}</strong></div><footer>Recibo comercial · No es factura fiscal.</footer></section>`;
+ return `<section class="lm-digital-receipt" aria-label="Recibo de venta"><div class="lm-receipt-logo">L&amp;M</div><header><h2>${esc(r.branch||'Importadora L&M')}</h2><small>RECIBO DE VENTA · N.º ${esc(lmReceiptShort(r.id))}</small></header>${r.voided_at?`<p class="notice">VENTA ANULADA · ${esc(r.void_reason||'No vigente')}</p>`:''}<div class="lm-receipt-meta"><span>${esc(lmSaleDate(r.created_at))}</span><span>${esc(r.branch||'')}</span><span>${esc(r.customer||'Cliente no identificado')}</span><span>${r.price_type==='wholesale'?'Por mayor':'Precio unitario'}</span></div><div class="lm-receipt-lines">${lines}</div>${Number(r.discount)>0?`<div class="costline"><span>Descuento</span><b>${money(r.discount)}</b></div>`:''}<div class="lm-receipt-total"><span>TOTAL</span><strong>${money(r.total)}</strong></div><footer>Recibo comercial · No es factura fiscal.</footer></section>`;
 }
 function lmMakeReceiptPDF(r){
  if(!window.jspdf?.jsPDF){toast('PDF no disponible.','error');return null;}
@@ -603,7 +633,7 @@ function lmMakeReceiptPDF(r){
  const left=12,right=w-12,amountX=right-2,unitX=right-34,qtyX=right-65;
  let y=0,row=0;
  function header(){
-   doc.setFillColor(52,43,32);doc.rect(0,0,w,28,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(19);doc.text('L&M',left,12);doc.setFontSize(10);doc.text('IMPORTADORA',left,19);doc.text('RECIBO DE VENTA',right,12,{align:'right'});doc.setFontSize(9);doc.text('N.º '+ref,right,19,{align:'right'});doc.setTextColor(52,43,32);y=35;
+   doc.setFillColor(52,43,32);doc.rect(0,0,w,28,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(19);doc.text('L&M',left,12);doc.setFontSize(10);doc.text(String(r.branch||'IMPORTADORA').slice(0,30),left,19);doc.text('RECIBO DE VENTA',right,12,{align:'right'});doc.setFontSize(9);doc.text('N.º '+ref,right,19,{align:'right'});doc.setTextColor(52,43,32);y=35;
    if(r.voided_at){doc.setTextColor(153,27,27);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('VENTA ANULADA',left,y);y+=6;doc.setTextColor(52,43,32);}
  }
  function newPage(){doc.addPage();header();}
@@ -939,7 +969,7 @@ function lmPreviewProductPhoto(input,slot){
  img.src=url;
  status.textContent='';
 }
-async function compressImage(file){return await new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const max=1400,scale=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>{URL.revokeObjectURL(url);b?resolve(b):reject(new Error('No se pudo procesar imagen'))},'image/jpeg',.84)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('No se pudo abrir esa imagen'))};img.src=url})}
+async function compressImage(file){return await new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const max=1600,scale=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>{URL.revokeObjectURL(url);b?resolve(b):reject(new Error('No se pudo procesar imagen'))},'image/jpeg',.84)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('No se pudo abrir esa imagen'))};img.src=url})}
 async function uploadProductImage(productId,file,order){
   if(!lmAllowedProductPhoto(file))throw Error('Usa una foto JPG, PNG o WebP de hasta 12 MB.');
   const blob=await compressImage(file),path=`${state.user.id}/${productId}/${crypto.randomUUID()}-${order}.jpg`;
@@ -1007,5 +1037,5 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();lmRemovedPhotos=[];if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){window.LMAppearance?.setAccount(state.user?.id||null);if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,lmCreateWorkspace,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,lmCreateWorkspace,lmOpenPhoto,lmRemoveExpense,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
