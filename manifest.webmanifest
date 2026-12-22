@@ -1,20 +1,42 @@
 {
-  "id":"/IMPORTADORA-L-M/",
-  "name":"L&M Importadora",
-  "short_name":"L&M",
-  "description":"Inventario, ventas, importaciones, catálogos y red comercial L&M",
-  "start_url":"/IMPORTADORA-L-M/",
-  "scope":"/IMPORTADORA-L-M/",
-  "display":"standalone",
-  "display_override":["standalone","minimal-ui"],
-  "background_color":"#f5efe3",
-  "theme_color":"#f2e4bf",
-  "orientation":"any",
-  "prefer_related_applications":false,
-  "categories":["business","shopping","productivity"],
-  "icons":[
-    {"src":"icons/icon-192.svg","sizes":"192x192","type":"image/svg+xml","purpose":"any"},
-    {"src":"icons/icon-512.svg","sizes":"512x512","type":"image/svg+xml","purpose":"any"},
-    {"src":"icons/icon-lm-maskable.svg","sizes":"512x512","type":"image/svg+xml","purpose":"maskable"}
+  "id": "/IMPORTADORA-L-M/",
+  "name": "L&M Importadora",
+  "short_name": "L&M",
+  "description": "Gestiona tu inventario, ventas, importaciones, gastos y balance desde tu propio espacio comercial.",
+  "start_url": "/IMPORTADORA-L-M/",
+  "scope": "/IMPORTADORA-L-M/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#f5efe3",
+  "theme_color": "#f2e4bf",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "categories": [
+    "business",
+    "shopping",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-lm-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
   ]
 }

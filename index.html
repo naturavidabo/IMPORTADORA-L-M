@@ -18,22 +18,30 @@
 <link rel="stylesheet" href="theme-v14.css">
 <link rel="stylesheet" href="theme-v141.css">
 <link rel="stylesheet" href="theme-v141b.css">
-<link rel="stylesheet" href="theme-v15.css?v=1.6.32">
-<link rel="stylesheet" href="appearance.css?v=1.6.32">
-<script src="js/appearance.js?v=1.6.32"></script>
+<link rel="stylesheet" href="theme-v15.css?v=1.6.33">
+<link rel="stylesheet" href="appearance.css?v=1.6.33">
+<script src="js/appearance.js?v=1.6.33"></script>
+<script src="js/pwa.js?v=1.6.33"></script>
 <script src="vendor/supabase-2.120.1.js"></script>
 <script src="vendor/jspdf-4.2.1.min.js"></script>
 </head>
 <body>
+<aside id="lmInstallBanner" class="lm-install-banner" aria-label="Instalar Importadora L&M" hidden>
+ <div class="lm-install-main"><img class="lm-install-icon" src="icons/icon-192.svg" alt="" width="48" height="48">
+ <div class="lm-install-copy"><strong>Instala Importadora L&amp;M</strong><small id="lmInstallDesc">Accede directamente desde tu pantalla de inicio.</small></div>
+ <button id="lmInstallClose" type="button" class="lm-install-close" aria-label="Recordarme más tarde">×</button></div>
+ <div class="lm-install-actions"><button id="lmInstallAction" type="button" class="lm-install-primary">Instalar app</button><button id="lmInstallShare" type="button" class="lm-install-secondary">Compartir enlace</button></div>
+ <p id="lmInstallHelp" class="lm-install-help" role="status" hidden></p><span id="lmInstallShareStatus" class="lm-install-status" aria-live="polite"></span>
+</aside>
 <div id="app"></div>
 <script src="js/config.js?v=1.6.11"></script>
 <script src="js/session-v15.js?v=1.6.19"></script>
-<script src="app.js?v=1.6.32"></script>
+<script src="app.js?v=1.6.33"></script>
 <script src="js/recovery.js?v=1.6.14"></script>
-<script src="js/catalog-pdf.js?v=1.6.32"></script>
+<script src="js/catalog-pdf.js?v=1.6.33"></script>
 <script src="js/network.js?v=1.6.8"></script>
 <script src="js/network-dashboard-v15.js?v=1.6.8"></script>
-<script src="js/pwa.js"></script>
+
 <script src="js/ui-v141.js?v=1.6.8"></script>
 </body>
 </html>
