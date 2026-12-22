@@ -513,10 +513,10 @@ async function completeSale(){
     try{sessionStorage.removeItem(key)}catch{/* The same request ID remains safe to retry. */}
     if(key!==lmPendingKey())return;
     state.cart={};state.saleCartOpen=false;state.saleCustomer='';
-    state.lastSaleReceipt=data;
+    state.lastSaleReceipt={...data,branch:branch()};
     if(state.view==='Ventas'){
       renderView();
-      try{openSaleReceipt(data,{confirmed:true})}
+      try{openSaleReceipt(state.lastSaleReceipt,{confirmed:true})}
       catch{toast('Venta registrada. Abre el recibo desde «Último recibo».')}
     }else{
       toast('Venta registrada. El recibo está en Historial de ventas.');
