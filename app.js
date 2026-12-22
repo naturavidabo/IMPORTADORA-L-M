@@ -52,7 +52,9 @@ async function init(){
  });
 }
 async function loadBranches(){
+  const owner=state.user?.id||null;
   const {data,error}=await db.from('branches').select('id,name').eq('active',true).order('name').abortSignal(AbortSignal.timeout(4500));
+  if((state.user?.id||null)!==owner)return;
   state.branches=data||[];
   for(const id of ['requestCity','lmAccessBranch']){
     const pick=byId(id);if(!pick)continue;
@@ -212,23 +214,7 @@ async function lmCreateWorkspace(){
  }catch{if(state.user?.id===user)note.textContent='No se pudo confirmar la creación. Puedes reintentar sin duplicar el espacio.';}
  finally{if(button.isConnected)button.disabled=false;}
 }
-async function openAccessLM(){
-  if(state.profile?.role!=='admin')return;
-  const {data,error}=await db.rpc('lm_pending_access');
-  if(error)return toast(error.message,'error');
-  byId('modal').innerHTML=`<div class="modalback"><div class="modal"><div class="modalhead"><h3>Solicitudes de acceso</h3><button class="close" onclick="closeModal()">×</button></div>${(data||[]).map(x=>`<div class="card"><b>${esc(x.display_name)}</b><p>${esc(x.email)} · solicitó ${esc(x.branch_name)}</p><label>Sucursal autorizada<select data-access-branch="${esc(x.user_id)}">${state.branches.map(b=>`<option value="${esc(b.id)}" ${b.id===x.branch_id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><button type="button" class="btn secondary" data-access-id="${esc(x.user_id)}">Aprobar acceso</button></div>`).join('')||'<p>No hay solicitudes pendientes.</p>'}</div></div>`;
-  for(const button of byId('modal').querySelectorAll('[data-access-id]'))button.onclick=async()=>{
-    const uid=button.dataset.accessId, select=[...byId('modal').querySelectorAll('[data-access-branch]')].find(x=>x.dataset.accessBranch===uid);
-    if(!select?.value||!window.confirm('¿Autorizar a esta persona en la sucursal seleccionada?'))return;
-    button.disabled=true;
-    try{const {error}=await db.rpc('lm_approve_access',{p_user:uid,p_branch:select.value});
-      if(error)return toast(error.message,'error');
-      toast('Acceso aprobado');await openAccessLM();
-    }catch{return toast('No se pudo confirmar la aprobación','error')}
-    finally{button.disabled=false}
-  };
-}
-async function saveProfile(){await loadProfile();if(!state.profile)return toast('Todavía no tienes un espacio de trabajo','error');await loadAll();render()}
+async function saveProfile(){const user=state.user?.id;await loadProfile();if(state.user?.id!==user)return;if(!state.profile)return toast('Todavía no tienes un espacio de trabajo','error');await loadAll();if(state.user?.id===user)render()}
 
 const navItems=[['Ventas','Vender','🛒'],['Inventario','Inventario','▣'],['Más','Más','⋯']];
 const navGroup=view=>['Inventario','Importaciones','Catálogo'].includes(view)?'Inventario':view==='Ventas'?'Ventas':'Más';
@@ -461,8 +447,6 @@ function renderMore(c){
     ${lmMenuRow('Historial de ventas','Busca ventas y recupera sus recibos',"go('Historial de ventas')")}
     ${lmMenuRow('Resumen del negocio','Ventas de hoy, stock y utilidad estimada',"go('Resumen')")}
     ${lmMenuRow('Mi perfil','Cuenta y preferencias',"go('Ajustes')")}
-    ${me().role==='admin'?lmMenuRow('Solicitudes de acceso','Revisar solicitudes de usuarios','openAccessLM()'):''}
-    ${lmMenuRow('Red L&M','Consultar stock y gestionar solicitudes','openNetworkDashboard()')}
   </div>`;
 }
 function renderSummary(c){
@@ -997,5 +981,5 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();lmRemovedPhotos=[];if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,lmCreateWorkspace,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
