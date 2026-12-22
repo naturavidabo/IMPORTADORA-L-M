@@ -38,3 +38,20 @@ html[data-lm-theme] .lm-theme-option[aria-pressed="true"]{border-color:var(--lm-
 @media(min-width:760px){html[data-lm-theme] .lm-theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){html[data-lm-theme] *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 @media print{html[data-lm-theme],html[data-lm-theme] body{background:white!important;color:black!important}.lm-theme-grid{display:none!important}}
+
+/* 1.6.31 · compact mobile-first product cards, inspired by Natura Vida. */
+html[data-lm-theme] #lmProductResults{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;align-items:start!important}
+html[data-lm-theme] .lm-model-card{display:grid!important;gap:7px!important;padding:9px!important;min-width:0;border-radius:20px!important;align-content:start!important}
+html[data-lm-theme] .lm-model-photo{display:grid;place-items:center;width:100%;height:clamp(86px,27vw,142px);border-radius:13px;overflow:hidden}
+.lm-model-photo img{display:block;width:100%;height:100%;object-fit:contain}
+.lm-model-heading{display:grid;gap:3px;min-width:0;font-size:13px;line-height:1.25}
+.lm-model-heading b{overflow-wrap:anywhere}.lm-model-heading small{color:var(--lm-muted);font-size:11px}
+.lm-model-price{font-size:17px;font-weight:800;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+html[data-lm-theme] .lm-model-card .btn{min-height:36px;font-size:12px;padding:5px 8px;border-radius:11px!important}
+html[data-lm-theme] .lm-model-variant,html[data-lm-theme] .lm-variant-qty{padding:5px!important;gap:4px!important;font-size:11px;line-height:1.3;min-width:0}
+.lm-variant-qty>div:first-child{min-width:0;overflow-wrap:anywhere}.lm-variant-qty [role=group]{gap:3px!important}.lm-variant-qty [role=group] button{min-width:34px!important;min-height:36px!important}.lm-model-more{font-size:11px;color:var(--lm-muted)}.lm-model-more summary{cursor:pointer;padding:5px 0}
+.lm-balance-controls{display:flex;gap:6px;margin:12px 0}.lm-balance-controls button{flex:1}.lm-balance-controls button[aria-pressed=true]{box-shadow:inset 0 -3px var(--lm-accent)!important}
+.lm-balance-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.lm-balance-kpis .card{display:grid;gap:5px;padding:13px}.lm-balance-kpis small{color:var(--lm-muted);font-size:12px}.lm-balance-kpis strong{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.lm-balance-chart{margin:10px 0}.lm-balance-axis,.lm-balance-product{display:flex;justify-content:space-between;gap:8px}.lm-balance-axis{font-size:11px;color:var(--lm-muted)}.lm-balance-product{padding:10px 0;border-bottom:1px solid var(--lm-line);font-size:13px}.lm-balance-product>div:last-child{text-align:right}.lm-balance-product small{display:block;color:var(--lm-muted);font-size:11px}
+@media(min-width:760px){html[data-lm-theme] #lmProductResults{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))!important}.lm-balance-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:340px){html[data-lm-theme] #lmProductResults{grid-template-columns:1fr!important}}
