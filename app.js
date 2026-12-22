@@ -1,5 +1,5 @@
 const CFG=window.LM_CONFIG||{};
-const LM_RELEASE='1.6.33';
+const LM_RELEASE='1.6.34';
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
 const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
@@ -95,17 +95,48 @@ async function loadImports(){
   state.lotRemaining=Object.fromEntries((states.data||[]).map(x=>[x.batch_id,Number(x.remaining)]));
 }
 
-function authScreen(){app.innerHTML=`<main class="authWrap lm-access-page"><div class="authCard"><section class="authBrand lm-login-brand"><img class="lm-login-logo" src="icons/icon-lm.svg" width="160" height="160" alt="L&amp;M Importadora"></section><section class="authForm"><div class="authTabs"><button type="button" class="active" id="loginTab" onclick="showLogin()">Ingresar</button><button type="button" id="signupTab" onclick="showSignup()">Crear cuenta</button></div><div id="authBody">${loginForm()}</div></section></div></main>`}
-function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><div id="lmLoginFeedback" role="status" aria-live="polite"></div><button id="lmLoginSubmit" type="button" class="btn primary block" onclick="signIn()">Ingresar</button><button class="btn secondary block" type="button" onclick="lmOpenRecovery()">Olvidé mi contraseña</button>`}
-function signupForm(){return `<h2>Crea tu propio acceso</h2><form id="lmSignupForm" onsubmit="return signUp(event)" novalidate>
+const LM_SIGNUP_KEY='lm.signup.pending.v1';
+function lmReadPendingSignup(){try{const p=JSON.parse(sessionStorage.getItem(LM_SIGNUP_KEY)||'null');return p&&typeof p.email==='string'&&p.email.length<=254&&Date.now()-p.time<86400000?p:null}catch{return null}}
+function lmClearPendingSignup(){try{sessionStorage.removeItem(LM_SIGNUP_KEY)}catch{}}
+function lmAuthSteps(active){return '<div class="lm-auth-steps" aria-label="Paso '+active+' de 3">'+['Cuenta','Verificar','Negocio'].map((v,i)=>'<span class="'+(i+1===active?'current':i+1<active?'done':'')+'" '+(i+1===active?'aria-current="step"':'')+'><b>'+(i+1<active?'✓':i+1)+'</b>'+v+'</span>').join('')+'</div>'}
+function lmPasswordField(id,autocomplete,required=false){
+ return '<div class="lm-password-wrap"><input id="'+id+'" name="'+id+'" type="password" autocomplete="'+autocomplete+'" '+(required?'minlength="8" required':'')+'><button class="lm-password-eye" type="button" aria-label="Mostrar contraseña" aria-pressed="false" onclick="lmTogglePassword(this,\''+id+'\')" title="Mostrar u ocultar contraseña">'+lmEye(false)+'</button></div>';
+}
+function lmEye(visible){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(visible?'<path d="m3 3 18 18"/>':'')+'</svg>'}
+function lmTogglePassword(button,id){const input=byId(id);if(!input)return;const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-pressed',String(visible));button.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');button.innerHTML=lmEye(visible);}
+function lmShowEmailVerification(email,initial=''){
+ if(state.user)return;try{sessionStorage.setItem(LM_SIGNUP_KEY,JSON.stringify({email,time:Date.now()}))}catch{}
+ app.innerHTML=`<main class="authWrap lm-verify-screen"><section class="setupCard lm-verify-card">${lmAuthSteps(2)}<div class="lm-verify-icon" aria-hidden="true">✉</div><h1>Verifica tu correo</h1><p>Tu usuario es:</p><p class="lm-verify-email">${esc(email)}</p><p>Si es tu primer registro, busca el mensaje de Importadora L&M en <b>Recibidos</b> y <b>Spam o correo no deseado</b>. Abre el enlace para confirmar tu correo o escribe el código completo si aparece en el mensaje.</p><form id="lmSignupOtpForm"><div class="field"><label for="lmSignupOtp">Código de verificación (si lo recibiste)</label><input id="lmSignupOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6}|[0-9]{8}" placeholder="Código del correo" required></div><p id="lmVerifyFeedback" role="status" aria-live="polite">${esc(initial)}</p><button type="submit" class="btn primary block" id="lmVerifySignup">Confirmar correo</button></form><button type="button" id="lmResendSignup" class="btn secondary block">Reenviar correo</button><button type="button" id="lmVerifiedLogin" class="btn secondary block">Ya confirmé / Ingresar</button><button type="button" id="lmVerifyChange" class="btn secondary block">Cambiar correo</button><p class="muted">Si ya tienes una cuenta, ingresa o recupera tu contraseña. No necesitas crear otra.</p></section></main>`;
+ const form=byId('lmSignupOtpForm'),input=byId('lmSignupOtp'),note=byId('lmVerifyFeedback'),resend=byId('lmResendSignup'),verify=byId('lmVerifySignup');let busy=false;
+ const message=(msg,error=false)=>{note.textContent=msg;note.setAttribute('role',error?'alert':'status');};
+ byId('lmVerifiedLogin').onclick=()=>{showLogin();byId('email').value=email;byId('password').focus();};
+ byId('lmVerifyChange').onclick=()=>{showSignup();byId('email').focus();};
+ form.onsubmit=async e=>{e.preventDefault();const token=input.value.trim();if(busy||!/^(?:[0-9]{6}|[0-9]{8})$/.test(token)){if(!busy)message('Escribe el código completo del correo.',true);return;}busy=true;verify.disabled=true;resend.disabled=true;try{
+ const {data,error}=await db.auth.verifyOtp({email,token,type:'signup'});
+ if(!form.isConnected)return;
+ if(error||!data?.session){message(error?.status===429?'Demasiados intentos. Espera antes de volver a probar.':'Código incorrecto o vencido. Usa el correo más reciente.',true);return;}
+ lmClearPendingSignup();message('Correo confirmado. Abriendo tu espacio…');
+ }catch{if(form.isConnected)message('No se pudo verificar el código. Comprueba tu conexión.',true)}finally{busy=false;verify.disabled=false;resend.disabled=false;}};
+ resend.onclick=async()=>{if(busy)return;busy=true;resend.disabled=true;verify.disabled=true;try{
+ const {error}=await db.auth.resend({type:'signup',email,options:{emailRedirectTo:'https://naturavidabo.github.io/IMPORTADORA-L-M/'}});
+ if(!form.isConnected)return;
+ if(error){message(error.status===429||error.code==='over_email_send_rate_limit'?'Límite de envíos alcanzado. Espera antes de volver a intentar.':'El servicio de correo rechazó la solicitud. Intenta más tarde.',true);return;}
+ message('Solicitud de reenvío aceptada. Revisa Recibidos y Spam; el servidor no garantiza la entrega.');
+ }catch{if(form.isConnected)message('No se pudo solicitar otro correo. Revisa tu conexión.',true)}finally{busy=false;verify.disabled=false;setTimeout(()=>{if(resend.isConnected)resend.disabled=false},60000);}};
+ input.focus();
+}
+
+function authScreen(forceLogin=false){const pending=lmReadPendingSignup();if(!forceLogin&&pending&&!window.LM_RECOVERY?.active)return lmShowEmailVerification(pending.email);app.innerHTML=`<main class="authWrap lm-access-page"><div class="authCard"><section class="authBrand lm-login-brand"><img class="lm-login-logo" src="icons/icon-lm.svg" width="160" height="160" alt="L&amp;M Importadora"></section><section class="authForm"><div class="authTabs"><button type="button" class="active" id="loginTab" onclick="showLogin()">Ingresar</button><button type="button" id="signupTab" onclick="showSignup()">Crear cuenta</button></div><div id="authBody">${loginForm()}</div></section></div></main>`}
+function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label>${lmPasswordField("password","current-password")}</div><div id="lmLoginFeedback" role="status" aria-live="polite"></div><button id="lmLoginSubmit" type="button" class="btn primary block" onclick="signIn()">Ingresar</button><button class="btn secondary block" type="button" onclick="lmOpenRecovery()">Olvidé mi contraseña</button>`}
+function signupForm(){return `${lmAuthSteps(1)}<h2>Crea tu propio acceso</h2><form id="lmSignupForm" onsubmit="return signUp(event)" novalidate>
 <div class="field"><label for="requestName">Tu nombre</label><input id="requestName" name="name" maxlength="120" autocomplete="name" required></div>
 <div class="field"><label for="requestWorkspace">Nombre de tu negocio (opcional)</label><input id="requestWorkspace" name="workspace" maxlength="100" autocomplete="organization"><small>Tendrás un espacio de trabajo independiente.</small></div>
 <div class="field"><label for="email">Correo</label><input id="email" type="email" name="email" autocomplete="email" required></div>
-<div class="field"><label for="password">Contraseña (mínimo 8 caracteres)</label><input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required></div>
-<div class="field"><label for="password2">Repite tu contraseña</label><input id="password2" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required></div>
+<div class="field"><label for="password">Contraseña (mínimo 8 caracteres)</label>${lmPasswordField("password","new-password",true)}</div>
+<div class="field"><label for="password2">Repite tu contraseña</label>${lmPasswordField("password2","new-password",true)}</div>
 <div id="lmSignupFeedback" role="status" aria-live="polite" tabindex="-1"></div><button id="lmSignupSubmit" type="submit" class="btn primary block">Crear mi cuenta</button></form>`}
-function showLogin(){byId('authBody').innerHTML=loginForm();byId('loginTab').classList.add('active');byId('signupTab').classList.remove('active')}
-function showSignup(){byId('authBody').innerHTML=signupForm();byId('signupTab').classList.add('active');byId('loginTab').classList.remove('active')}
+function showLogin(){lmClearPendingSignup();if(!byId('authBody'))authScreen(true);byId('authBody').innerHTML=loginForm();byId('loginTab').classList.add('active');byId('signupTab').classList.remove('active')}
+function showSignup(){lmClearPendingSignup();if(!byId('authBody'))authScreen(true);byId('authBody').innerHTML=signupForm();byId('signupTab').classList.add('active');byId('loginTab').classList.remove('active')}
 async function signIn(){
  const button=byId('lmLoginSubmit'),note=byId('lmLoginFeedback');
  if(!button||button.disabled)return;
@@ -115,6 +146,7 @@ async function signIn(){
  let signedIn=false;
  try{
    const {data,error}=await db.auth.signInWithPassword({email,password});
+   if(error?.code==='email_not_confirmed'){lmShowEmailVerification(email);return;}
    if(error||!data?.session){note.textContent=error?.code==='invalid_credentials'?'Revisa tu correo y contraseña.':'No se pudo iniciar sesión. Intenta nuevamente.';return}
    signedIn=true;
    note.textContent='Sesión iniciada. Abriendo tu cuenta…';
@@ -171,33 +203,27 @@ async function lmSendSignup(form){
        weak_password:'El servicio rechazó esa contraseña. Prueba una más larga.',
        user_already_exists:'Este correo ya tiene una cuenta. Usa Ingresar.',
        over_email_send_rate_limit:'Se alcanzó el límite de correos. Revisa tu bandeja y vuelve a intentar más tarde.',
+       email_address_not_authorized:'El servicio de correo no permite enviar a esta dirección. Contacta al administrador.',
        over_request_rate_limit:'Hubo varios intentos. Espera un momento antes de volver a probar.',
        signup_disabled:'No está habilitado el registro de cuentas.',
        unexpected_failure:'No se pudo completar el registro. Intenta de nuevo más tarde.'
      };
+     if(error.code==='over_email_send_rate_limit'){lmShowEmailVerification(email,'Se alcanzó el límite de envíos. Revisa tu correo más reciente y espera antes de solicitar otro.');return;}
      return lmSignupNotice(form,messages[error.code]||'No se pudo crear la cuenta. Revisa el correo y la conexión, o intenta ingresar si ya tienes acceso.',true);
    }
-   if(data?.session){lmSignupNotice(form,'Cuenta creada. Abriendo tu espacio de trabajo…');return;}
-   const summary=form.querySelector('#lmSignupFeedback');
-   if(summary){
-     summary.className='notice lm-signup-next';
-     summary.setAttribute('role','status');
-     summary.innerHTML='<strong>Siguiente paso</strong><p>Si este es tu primer registro, revisa Recibidos y Spam. Cuando llegue el enlace, tócalo para confirmar tu correo.</p><p>Si ya tienes cuenta, no recibirás una nueva confirmación. Usa Ingresar o recupera tu contraseña.</p><div class="heroActions"><button type="button" class="btn primary" data-lm-login>Ir a Ingresar</button><button type="button" class="btn secondary" data-lm-reset>Olvidé mi contraseña</button></div>';
-     summary.querySelector('[data-lm-login]').onclick=()=>{showLogin();const field=byId('email');if(field){field.value=email;field.focus();}};
-     summary.querySelector('[data-lm-reset]').onclick=()=>{window.lmOpenRecovery();const field=byId('lmRecoveryEmail');if(field){field.value=email;field.focus();}};
-     summary.scrollIntoView?.({block:'nearest'});
-     summary.focus();
-   }
+   if(data?.session){lmClearPendingSignup();lmSignupNotice(form,'Cuenta creada. Abriendo tu espacio de trabajo…');return;}
+   if(!form.isConnected)return;
    field('password').value='';field('password2').value='';
+   lmShowEmailVerification(email);
  }catch{
-   lmSignupNotice(form,'No llegó la confirmación. Revisa tu bandeja antes de volver a intentar.',true);
+   if(form.isConnected)lmShowEmailVerification(email,'No pudimos confirmar el resultado de la solicitud. Revisa tu correo o intenta reenviarlo.');
  }finally{clearTimeout(timer);button.disabled=false;button.textContent='Crear mi cuenta'}
 }
 async function logout(){await db.auth.signOut()}
 
 function profileSetup(){
  const request=state.user?.user_metadata||{};
- app.innerHTML=`<div class="authWrap"><div class="setupCard"><h1>Tu espacio de trabajo</h1><p>Crea tu inventario independiente. Tus productos y ventas estarán separados de las demás cuentas.</p><div class="field"><label for="lmAccessName">Tu nombre</label><input id="lmAccessName" maxlength="120" value="${esc(request.lm_display_name||'')}"></div><div class="field"><label for="lmWorkspaceName">Nombre de tu negocio</label><input id="lmWorkspaceName" maxlength="100" value="${esc(request.lm_workspace_name||request.lm_display_name||'')}"></div><p id="lmWorkspaceStatus" role="status" aria-live="polite"></p><button type="button" id="lmWorkspaceSubmit" class="btn primary block" onclick="lmCreateWorkspace()">Abrir mi espacio</button><button type="button" class="btn secondary block" onclick="saveProfile()">Ya tengo un espacio · reintentar</button><button type="button" class="btn secondary block" onclick="logout()">Cerrar sesión</button></div></div>`;
+ app.innerHTML=`<div class="authWrap"><div class="setupCard">${lmAuthSteps(3)}<h1>Tu espacio de trabajo</h1><p>Crea tu inventario independiente. Tus productos y ventas estarán separados de las demás cuentas.</p><div class="field"><label for="lmAccessName">Tu nombre</label><input id="lmAccessName" maxlength="120" value="${esc(request.lm_display_name||'')}"></div><div class="field"><label for="lmWorkspaceName">Nombre de tu negocio</label><input id="lmWorkspaceName" maxlength="100" value="${esc(request.lm_workspace_name||request.lm_display_name||'')}"></div><p id="lmWorkspaceStatus" role="status" aria-live="polite"></p><button type="button" id="lmWorkspaceSubmit" class="btn primary block" onclick="lmCreateWorkspace()">Abrir mi espacio</button><button type="button" class="btn secondary block" onclick="saveProfile()">Ya tengo un espacio · reintentar</button><button type="button" class="btn secondary block" onclick="logout()">Cerrar sesión</button></div></div>`;
 }
 async function lmCreateWorkspace(){
  const user=state.user?.id,button=byId('lmWorkspaceSubmit'),note=byId('lmWorkspaceStatus'),name=byId('lmAccessName').value.trim(),workspace=byId('lmWorkspaceName').value.trim();
@@ -1055,6 +1081,6 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 }
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();lmRemovedPhotos=[];if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
-function render(){window.LMAppearance?.setAccount(state.user?.id||null);if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,lmCreateWorkspace,lmOpenPhoto,lmRemoveExpense,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+function render(){window.LMAppearance?.setAccount(state.user?.id||null);if(state.user&&!window.LM_RECOVERY?.active)lmClearPendingSignup();if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,lmTogglePassword,lmShowEmailVerification,signIn,signUp,lmReloadSignupCities,logout,saveProfile,lmCreateWorkspace,lmOpenPhoto,lmRemoveExpense,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
