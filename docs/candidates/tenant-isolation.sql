@@ -114,6 +114,49 @@ create policy lm_private_product_image_read on storage.objects for select to aut
 using (bucket_id='product-images' and split_part(name,'/',1)=auth.uid()::text and public.lm_workspace_id() is not null);
 -- Las políticas existentes de insert/delete ya comprueban el prefijo del usuario.
 
+
+-- Defense in depth: prevent cross-owner product references even when a legitimate
+-- SECURITY DEFINER RPC performs an insert/update, bypassing RLS.
+do $
+begin
+ if exists(select 1 from public.import_batch_items x join public.import_batches b on b.id=x.batch_id join public.products p on p.id=x.product_id left join public.profiles o on o.id=p.created_by where o.branch_id is distinct from b.branch_id)
+ or exists(select 1 from public.import_items x join public.import_batches b on b.id=x.import_batch_id join public.products p on p.id=x.product_id left join public.profiles o on o.id=p.created_by where o.branch_id is distinct from b.branch_id)
+ or exists(select 1 from public.sale_items x join public.sales s on s.id=x.sale_id join public.products p on p.id=x.product_id left join public.profiles o on o.id=p.created_by where o.branch_id is distinct from s.branch_id)
+ or exists(select 1 from public.inventory_movements x join public.products p on p.id=x.product_id left join public.profiles o on o.id=p.created_by where o.branch_id is distinct from x.branch_id)
+ then raise exception 'Hay referencias cruzadas históricas. Reconciliar en staging primero.'; end if;
+end $;
+create or replace function public.lm_guard_workspace_product_reference()
+returns trigger language plpgsql security definer set search_path='' as $
+declare target uuid; owner_space uuid; merged_space uuid;
+begin
+ if tg_table_name='inventory' or tg_table_name='inventory_movements' or tg_table_name='lm_lot_stock' then
+  target:=new.branch_id;
+ elsif tg_table_name='import_batch_items' then
+  select branch_id into target from public.import_batches where id=new.batch_id;
+ elsif tg_table_name='import_items' then
+  select branch_id into target from public.import_batches where id=new.import_batch_id;
+ elsif tg_table_name='sale_items' then
+  select branch_id into target from public.sales where id=new.sale_id;
+ else raise exception 'Tabla no contemplada en el aislamiento';
+ end if;
+ select o.branch_id into owner_space from public.products p join public.profiles o on o.id=p.created_by where p.id=new.product_id;
+ if target is null or owner_space is distinct from target then raise exception 'Producto fuera de tu espacio'; end if;
+ if tg_table_name='inventory' then
+  if new.lm_merged_into is not null then
+   select o.branch_id into merged_space from public.products p join public.profiles o on o.id=p.created_by where p.id=new.lm_merged_into;
+   if merged_space is distinct from target then raise exception 'Modelo fuera de tu espacio'; end if;
+  end if;
+ end if;
+ return new;
+end $;
+revoke all on function public.lm_guard_workspace_product_reference() from public,anon,authenticated;
+create trigger lm_workspace_product_reference before insert or update of branch_id,product_id,lm_merged_into on public.inventory for each row execute function public.lm_guard_workspace_product_reference();
+create trigger lm_workspace_product_reference before insert or update of branch_id,product_id on public.inventory_movements for each row execute function public.lm_guard_workspace_product_reference();
+create trigger lm_workspace_product_reference before insert or update of branch_id,product_id on public.lm_lot_stock for each row execute function public.lm_guard_workspace_product_reference();
+create trigger lm_workspace_product_reference before insert or update of batch_id,product_id on public.import_batch_items for each row execute function public.lm_guard_workspace_product_reference();
+create trigger lm_workspace_product_reference before insert or update of import_batch_id,product_id on public.import_items for each row execute function public.lm_guard_workspace_product_reference();
+create trigger lm_workspace_product_reference before insert or update of sale_id,product_id on public.sale_items for each row execute function public.lm_guard_workspace_product_reference();
+
 commit;
 -- Antes de publicar: confirmar bucket privado, pruebas A/B reales, revisar todos los RPC SECURITY DEFINER,
 -- aislamiento de datos y archivos, respaldo/restauración, y recuperación por correo.
