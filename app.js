@@ -1,5 +1,5 @@
 const CFG=window.LM_CONFIG||{};
-const LM_RELEASE='1.6.30';
+const LM_RELEASE='1.6.31';
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
 const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
@@ -8,7 +8,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&
 const byId=id=>document.getElementById(id);
 const num=v=>Math.max(0,Number(v||0));
 const me=()=>state.profile;
-const branch=()=>state.profile?.branches?.name||'Sin sucursal';
+const branch=()=>state.profile?.branches?.lm_workspace_label||state.profile?.branches?.name||'Sin espacio';
 const branchId=()=>state.profile?.branch_id||null;
 function inv(_b,id){return state.inventory.find(x=>x.product_id===id)||{stock:0,cost:0,cost_origin:0,logistics_cost:0,duty_cost:0,other_cost:0,price:0,wholesale_price:0,distributor_price:0,catalog_included:true}}
 function imgs(id){const linked=new Set([id,...state.inventory.filter(d=>d.lm_merged_into===id).map(d=>d.product_id)]);return state.images.filter(x=>linked.has(x.product_id)).sort((a,b)=>a.sort_order-b.sort_order).map(x=>x.image_url)}
@@ -40,15 +40,21 @@ async function init(){
    if(event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED')return;
    if((s?.user?.id||null)===(state.user?.id||null)&&event!=='SIGNED_OUT')return;
    setTimeout(async()=>{
-     state.session=s;state.user=s?.user||null;window.LMAppearance?.setAccount(state.user?.id||null);
-     if(state.user){await loadProfile();if(state.profile)await loadAll()}
-     else{state.view='Ventas';state.saleCartOpen=false;state.saleProductsUnavailable=false;state.profile=null;state.sales=[];state.products=[];state.inventory=[];state.images=[];state.cart={};state.saleCustomer='';state.salePriceType='retail';state.lastSaleReceipt=null}
-     render();
+     const nextUser=s?.user||null,previous=state.user?.id||null;
+     if(previous!==(nextUser?.id||null)||event==='SIGNED_OUT'){
+       state.view='Ventas';state.saleCartOpen=false;state.saleProductsUnavailable=false;state.profile=null;state.sales=[];state.products=[];state.inventory=[];state.images=[];state.imports=[];state.importItems=[];state.lotRemaining={};state.cart={};state.saleCustomer='';state.salePriceType='retail';state.lastSaleReceipt=null;state.search='';state.branches=[];state.modal='';
+       document.getElementById('network-root')?.remove();document.getElementById('lm-network-dashboard-root')?.remove();app.innerHTML='<main class="authWrap"><p class="notice">Comprobando cuenta…</p></main>';
+     }
+     state.session=s;state.user=nextUser;window.LMAppearance?.setAccount(nextUser?.id||null);
+     if(state.user){await loadProfile();if(state.user?.id!==nextUser.id)return;await loadBranches();if(state.profile)await loadAll();}
+     if((state.user?.id||null)===(nextUser?.id||null))render();
    },0);
  });
 }
 async function loadBranches(){
+  const owner=state.user?.id||null;
   const {data,error}=await db.from('branches').select('id,name').eq('active',true).order('name').abortSignal(AbortSignal.timeout(4500));
+  if((state.user?.id||null)!==owner)return;
   state.branches=data||[];
   for(const id of ['requestCity','lmAccessBranch']){
     const pick=byId(id);if(!pick)continue;
@@ -59,19 +65,32 @@ async function loadBranches(){
     if(id==='requestCity'&&byId('lmReloadCities'))byId('lmReloadCities').hidden=state.branches.length>0;
   }
 }
-async function loadProfile(){const {data,error}=await db.from('profiles').select('id,display_name,role,branch_id,must_change_password,branches(name)').eq('id',state.user.id).maybeSingle();if(error)console.error(error);state.profile=data||null}
+async function loadProfile(){const user=state.user?.id;if(!user)return;const {data,error}=await db.from('profiles').select('id,display_name,role,branch_id,must_change_password,branches(name,lm_workspace_label)').eq('id',user).maybeSingle();if(state.user?.id!==user)return;if(error)console.error(error);state.profile=data||null}
 async function loadAll(){await Promise.all([loadProducts(),loadInventory(),loadImages(),loadSales(),loadImports()])}
-async function loadProducts(){const {data,error}=await db.from('products').select('*').eq('active',true).order('created_at',{ascending:false});if(error)console.error(error);state.saleProductsUnavailable=!!error;if(!error)state.products=data||[]}
-async function loadInventory(){if(!branchId())return;const {data,error}=await db.from('inventory').select('*').eq('branch_id',branchId());if(error)console.error(error);state.inventory=data||[]}
-async function loadImages(){const {data,error}=await db.from('product_images').select('*').order('sort_order');if(error)console.error(error);state.images=data||[]}
-async function loadSales(){if(!branchId())return;const {data,error}=await db.from('sales').select('*').eq('branch_id',branchId()).order('created_at',{ascending:false}).limit(100);if(error)console.error(error);state.sales=data||[]}
+async function loadProducts(){const owner=state.user?.id;const {data,error}=await db.from('products').select('*').eq('active',true).order('created_at',{ascending:false});if(state.user?.id!==owner)return;if(error)console.error(error);state.saleProductsUnavailable=!!error;if(!error)state.products=data||[]}
+async function loadInventory(){const owner=state.user?.id,space=branchId();if(!space)return;const {data,error}=await db.from('inventory').select('*').eq('branch_id',space);if(state.user?.id!==owner||branchId()!==space)return;if(error)console.error(error);state.inventory=data||[]}
+function lmImageObjectPath(url){
+ try{const actual=new URL(url),base=new URL(CFG.SUPABASE_URL);if(actual.origin!==base.origin)return null;const prefix='/storage/v1/object/public/product-images/';if(!actual.pathname.startsWith(prefix))return null;return decodeURIComponent(actual.pathname.slice(prefix.length));}catch{return null;}
+}
+async function loadImages(){
+ const owner=state.user?.id,space=branchId();
+ const {data,error}=await db.from('product_images').select('*').order('sort_order');
+ if(state.user?.id!==owner||branchId()!==space)return;if(error){console.error(error);return;}
+ const items=data||[],paths=[...new Set(items.map(x=>lmImageObjectPath(x.image_url)).filter(Boolean))];
+ let urls={};if(paths.length){const signed=await db.storage.from('product-images').createSignedUrls(paths,3600);urls=Object.fromEntries((signed.data||[]).filter(x=>x.path&&x.signedUrl).map(x=>[x.path,x.signedUrl]));}
+ if(state.user?.id!==owner||branchId()!==space)return;
+ state.images=items.map(x=>({...x,image_url:urls[lmImageObjectPath(x.image_url)]||''}));
+}
+async function loadSales(){const owner=state.user?.id,space=branchId();if(!space)return;const {data,error}=await db.from('sales').select('*').eq('branch_id',space).order('created_at',{ascending:false}).limit(100);if(state.user?.id!==owner||branchId()!==space)return;if(error)console.error(error);state.sales=data||[]}
 async function loadImports(){
-  if(!branchId())return;
+  const owner=state.user?.id,space=branchId();if(!space)return;
   const {data,error}=await db.from('import_batches').select('*').eq('branch_id',branchId()).order('created_at',{ascending:false});
+  if(state.user?.id!==owner||branchId()!==space)return;
   if(error){state.imports=[];state.importItems=[];state.lotRemaining={};return}
   state.imports=data||[];
   if(!state.imports.length){state.importItems=[];state.lotRemaining={};return}
   const [items,states]=await Promise.all([db.from('import_batch_items').select('*').in('batch_id',state.imports.map(x=>x.id)),db.rpc('lm_purchase_states')]);
+  if(state.user?.id!==owner||branchId()!==space)return;
   state.importItems=items.data||[];
   state.lotRemaining=Object.fromEntries((states.data||[]).map(x=>[x.batch_id,Number(x.remaining)]));
 }
@@ -80,7 +99,7 @@ function authScreen(){app.innerHTML=`<main class="authWrap lm-access-page"><div 
 function loginForm(){return `<h2>Bienvenido</h2><p class="muted">Ingresa con tu correo y contraseña.</p><div class="field"><label>Correo</label><input id="email" type="email" placeholder="correo@gmail.com"></div><div class="field"><label>Contraseña</label><input id="password" type="password" placeholder="••••••••"></div><div id="lmLoginFeedback" role="status" aria-live="polite"></div><button id="lmLoginSubmit" type="button" class="btn primary block" onclick="signIn()">Ingresar</button><button class="btn secondary block" type="button" onclick="lmOpenRecovery()">Olvidé mi contraseña</button>`}
 function signupForm(){return `<h2>Crea tu propio acceso</h2><form id="lmSignupForm" onsubmit="return signUp(event)" novalidate>
 <div class="field"><label for="requestName">Tu nombre</label><input id="requestName" name="name" maxlength="120" autocomplete="name" required></div>
-<div class="field"><label for="requestCity">Tu sucursal</label><select id="requestCity" name="branch" required><option value="">Selecciona una ciudad</option>${state.branches.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select><button type="button" class="btn secondary" onclick="lmReloadSignupCities()" id="lmReloadCities" ${state.branches.length?'hidden':''}>Volver a cargar ciudades</button></div>
+<div class="field"><label for="requestWorkspace">Nombre de tu negocio (opcional)</label><input id="requestWorkspace" name="workspace" maxlength="100" autocomplete="organization"><small>Tendrás un espacio de trabajo independiente.</small></div>
 <div class="field"><label for="email">Correo</label><input id="email" type="email" name="email" autocomplete="email" required></div>
 <div class="field"><label for="password">Contraseña (mínimo 8 caracteres)</label><input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required></div>
 <div class="field"><label for="password2">Repite tu contraseña</label><input id="password2" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required></div>
@@ -132,10 +151,10 @@ async function lmSendSignup(form){
  const field=id=>form.querySelector('#'+id),button=field('lmSignupSubmit');
  if(!button||button.disabled)return;
  for(const f of form.querySelectorAll('[aria-invalid]'))f.removeAttribute('aria-invalid');
- const displayName=field('requestName').value.trim(),requestedBranch=field('requestCity').value;
+ const displayName=field('requestName').value.trim(),workspaceName=field('requestWorkspace').value.trim()||displayName;
  const email=field('email').value.trim(),password=field('password').value,p2=field('password2').value;
  if(!displayName)return lmSignupNotice(form,'Escribe tu nombre.',true,field('requestName'));
- if(!requestedBranch)return lmSignupNotice(form,state.branches.length?'Selecciona una sucursal.':'No cargaron las ciudades. Toca Volver a cargar ciudades.',true,field('requestCity'));
+
  if(!email||!field('email').validity.valid)return lmSignupNotice(form,'Escribe un correo válido.',true,field('email'));
  if(password.length<8)return lmSignupNotice(form,'La contraseña debe tener al menos 8 caracteres.',true,field('password'));
  if(password!==p2)return lmSignupNotice(form,'Las dos contraseñas no coinciden.',true,field('password2'));
@@ -143,7 +162,7 @@ async function lmSendSignup(form){
  let timer;
  try{
    const {data,error}=await Promise.race([
-     db.auth.signUp({email,password,options:{emailRedirectTo:'https://naturavidabo.github.io/IMPORTADORA-L-M/',data:{lm_display_name:displayName,lm_requested_branch:requestedBranch}}}),
+     db.auth.signUp({email,password,options:{emailRedirectTo:'https://naturavidabo.github.io/IMPORTADORA-L-M/',data:{lm_display_name:displayName,lm_workspace_name:workspaceName}}}),
      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('signup_timeout')),15000)})
    ]);
    if(error){
@@ -158,7 +177,7 @@ async function lmSendSignup(form){
      };
      return lmSignupNotice(form,messages[error.code]||'No se pudo crear la cuenta. Revisa el correo y la conexión, o intenta ingresar si ya tienes acceso.',true);
    }
-   if(data?.session){lmSignupNotice(form,'Cuenta creada. Abriendo tu solicitud de acceso…');return;}
+   if(data?.session){lmSignupNotice(form,'Cuenta creada. Abriendo tu espacio de trabajo…');return;}
    const summary=form.querySelector('#lmSignupFeedback');
    if(summary){
      summary.className='notice lm-signup-next';
@@ -177,33 +196,25 @@ async function lmSendSignup(form){
 async function logout(){await db.auth.signOut()}
 
 function profileSetup(){
-  const request=state.user?.user_metadata||{};
-  app.innerHTML=`<div class="authWrap"><div class="setupCard"><h1>Solicita acceso</h1><p>Tu cuenta aún no tiene una sucursal autorizada.</p><div class="field"><label for="lmAccessName">Nombre</label><input id="lmAccessName" maxlength="120" value="${esc(request.lm_display_name||'')}"></div><div class="field"><label for="lmAccessBranch">Sucursal solicitada</label><select id="lmAccessBranch"><option value="">Elige tu ciudad</option>${state.branches.map(b=>`<option value="${esc(b.id)}" ${b.id===request.lm_requested_branch?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div><button class="btn primary block" onclick="requestAccessLM()">Pedir acceso</button><button class="btn secondary block" onclick="saveProfile()">Comprobar aprobación</button><button class="btn secondary block" onclick="logout()">Cerrar sesión</button></div></div>`;
+ const request=state.user?.user_metadata||{};
+ app.innerHTML=`<div class="authWrap"><div class="setupCard"><h1>Tu espacio de trabajo</h1><p>Crea tu inventario independiente. Tus productos y ventas estarán separados de las demás cuentas.</p><div class="field"><label for="lmAccessName">Tu nombre</label><input id="lmAccessName" maxlength="120" value="${esc(request.lm_display_name||'')}"></div><div class="field"><label for="lmWorkspaceName">Nombre de tu negocio</label><input id="lmWorkspaceName" maxlength="100" value="${esc(request.lm_workspace_name||request.lm_display_name||'')}"></div><p id="lmWorkspaceStatus" role="status" aria-live="polite"></p><button type="button" id="lmWorkspaceSubmit" class="btn primary block" onclick="lmCreateWorkspace()">Abrir mi espacio</button><button type="button" class="btn secondary block" onclick="saveProfile()">Ya tengo un espacio · reintentar</button><button type="button" class="btn secondary block" onclick="logout()">Cerrar sesión</button></div></div>`;
 }
-async function requestAccessLM(){
-  const name=byId('lmAccessName').value.trim(),branch=byId('lmAccessBranch').value;
-  if(!name||!branch)return toast('Completa nombre y ciudad','error');
-  const {error}=await db.rpc('lm_request_access',{p_name:name,p_branch:branch});
-  if(error)return toast(error.message,'error');
-  toast('Solicitud pendiente de aprobación.');
+async function lmCreateWorkspace(){
+ const user=state.user?.id,button=byId('lmWorkspaceSubmit'),note=byId('lmWorkspaceStatus'),name=byId('lmAccessName').value.trim(),workspace=byId('lmWorkspaceName').value.trim();
+ if(!user||!button||button.disabled)return;
+ if(!name||!workspace){note.textContent='Completa tu nombre y el de tu negocio.';return;}
+ button.disabled=true;note.textContent='Preparando tu espacio…';
+ try{
+  const {data,error}=await db.rpc('lm_create_workspace',{p_name:name,p_workspace:workspace});
+  if(state.user?.id!==user)return;
+  if(error||!data){note.textContent=error?.code==='PGRST202'?'La función de espacios aún no está habilitada.':error?.message||'No se pudo crear el espacio.';return;}
+  await loadProfile();if(state.user?.id!==user)return;
+  if(!state.profile){note.textContent='No se pudo cargar el espacio. Pulsa reintentar.';return;}
+  await loadBranches();await loadAll();if(state.user?.id===user)render();
+ }catch{if(state.user?.id===user)note.textContent='No se pudo confirmar la creación. Puedes reintentar sin duplicar el espacio.';}
+ finally{if(button.isConnected)button.disabled=false;}
 }
-async function openAccessLM(){
-  if(state.profile?.role!=='admin')return;
-  const {data,error}=await db.rpc('lm_pending_access');
-  if(error)return toast(error.message,'error');
-  byId('modal').innerHTML=`<div class="modalback"><div class="modal"><div class="modalhead"><h3>Solicitudes de acceso</h3><button class="close" onclick="closeModal()">×</button></div>${(data||[]).map(x=>`<div class="card"><b>${esc(x.display_name)}</b><p>${esc(x.email)} · solicitó ${esc(x.branch_name)}</p><label>Sucursal autorizada<select data-access-branch="${esc(x.user_id)}">${state.branches.map(b=>`<option value="${esc(b.id)}" ${b.id===x.branch_id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><button type="button" class="btn secondary" data-access-id="${esc(x.user_id)}">Aprobar acceso</button></div>`).join('')||'<p>No hay solicitudes pendientes.</p>'}</div></div>`;
-  for(const button of byId('modal').querySelectorAll('[data-access-id]'))button.onclick=async()=>{
-    const uid=button.dataset.accessId, select=[...byId('modal').querySelectorAll('[data-access-branch]')].find(x=>x.dataset.accessBranch===uid);
-    if(!select?.value||!window.confirm('¿Autorizar a esta persona en la sucursal seleccionada?'))return;
-    button.disabled=true;
-    try{const {error}=await db.rpc('lm_approve_access',{p_user:uid,p_branch:select.value});
-      if(error)return toast(error.message,'error');
-      toast('Acceso aprobado');await openAccessLM();
-    }catch{return toast('No se pudo confirmar la aprobación','error')}
-    finally{button.disabled=false}
-  };
-}
-async function saveProfile(){await loadProfile();if(!state.profile)return toast('Todavía no tienes una sucursal autorizada','error');await loadAll();render()}
+async function saveProfile(){const user=state.user?.id;await loadProfile();if(state.user?.id!==user)return;if(!state.profile)return toast('Todavía no tienes un espacio de trabajo','error');await loadAll();if(state.user?.id===user)render()}
 
 const navItems=[['Ventas','Vender','🛒'],['Inventario','Inventario','▣'],['Más','Más','⋯']];
 const navGroup=view=>['Inventario','Importaciones','Catálogo'].includes(view)?'Inventario':view==='Ventas'?'Ventas':'Más';
@@ -264,12 +275,12 @@ function lmVariantCard(group,mode){
   if(!sale)return `<div class="lm-model-variant" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid #dfd8c7;border-radius:10px"><span>${text}${priceText}</span><b>${badge}</b></div>`;
   return `<div class="lm-variant-qty" data-selected="${selected>0}" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid ${selected?'#c9a44f':'#dfd8c7'};border-radius:12px;background:${selected?'#fff4d5':'#fffdf8'}"><div><b>${text}</b><br><small>${badge}${priceText}</small></div><div role="group" aria-label="Cantidad ${label}" style="display:flex;align-items:center;gap:6px"><button type="button" class="btn secondary" aria-label="Quitar ${label}" style="min-width:38px;min-height:38px;padding:0" onclick="changeQty('${id}',-1)" ${locked||selected<=0?'disabled':''}>−</button><strong aria-live="polite" style="min-width:25px;text-align:center">${selected}</strong><button type="button" class="btn primary" aria-label="Agregar ${label}" style="min-width:38px;min-height:38px;padding:0" onclick="addCart('${id}')" ${locked||stock<=selected||price<=0?'disabled':''}>+</button></div></div>`;
  }).join('');
- const img=photo?`<img src="${esc(primaryImg(photo))}" alt="${esc(p.name)} · ${esc(photo.variant||'')}" style="display:block;width:100%;height:100%;object-fit:contain">`:'<span aria-label="Sin foto" style="font-size:3rem">📦</span>';
+ const img=photo?`<img src="${esc(primaryImg(photo))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:'<span aria-label="Sin foto" style="font-size:3rem">📦</span>';
  const selectedTotal=group.reduce((sum,v)=>sum+Number(state.cart[v.id]||0),0);
  const photoAction=!sale&&mode==='edit'?`<button type="button" class="btn secondary" onclick="lmOpenModelEditor('${esc(photoTarget.id)}')">Editar ficha</button>`:'';
- return `<article class="lm-model-card card" style="display:grid;gap:10px;padding:12px;min-width:0;border-radius:16px;align-content:start"><div class="lm-model-photo" style="display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:400px;background:#f6f1e8;border-radius:12px;overflow:hidden">${img}</div><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small></div><div style="text-align:right;font-weight:800;font-size:1.3rem">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<button type="button" class="btn secondary" onclick="lmChooseModelRemoval('${esc(p.id)}')">Eliminar de Inventario</button>`:''}</div></article>`;
+ return `<article class="lm-model-card card"><div class="lm-model-photo">${img}</div><div class="lm-model-heading"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small></div><div class="lm-model-price">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<details class="lm-model-more"><summary>Más opciones</summary><button type="button" class="btn secondary" onclick="lmChooseModelRemoval('${esc(p.id)}')">Retirar del inventario</button></details>`:''}</div></article>`;
 }
-function lmModelGrid(list){if(list)list.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 280px),1fr));gap:14px;align-items:start';}
+function lmModelGrid(list){if(list){list.removeAttribute('style');list.classList.add('lm-compact-grid');}}
 function lmModelMembers(id){
  const anchor=state.products.find(v=>v.id===id);if(!anchor)return [];
  return state.products.filter(v=>lmVariantKey(v)===lmVariantKey(anchor)&&state.inventory.some(d=>d.product_id===v.id&&!d.lm_archived));
@@ -423,7 +434,7 @@ function renderView(){
     case 'Inventario':
       c.innerHTML=hero('Inventario','',`<button class="btn primary" onclick="openProduct()">Nuevo producto</button><button class="btn secondary" onclick="lmOpenArchived()">Archivados</button>`)
         +`<div class="lm-menu-grid">${lmMenuRow('Compras e importaciones','Nuevos lotes e historial',"go('Importaciones')")}${lmMenuRow('Catálogo PDF','Seleccionar productos y compartir',"go('Catálogo')")}</div>`
-        +searchBox()+`<div class="products" id="lmProductResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;align-items:start">${lmProductResults('edit')}</div>`;return;
+        +searchBox()+`<div class="products" id="lmProductResults" >${lmProductResults('edit')}</div>`;return;
     case 'Importaciones': return renderImports(c);
     case 'Catálogo': return renderCatalog(c,activeProducts());
     case 'Ajustes': return renderSettings(c);
@@ -435,19 +446,41 @@ function renderView(){
 function renderMore(c){
   c.innerHTML=hero('Más','')+`<div class="lm-menu-grid lm-menu-stack">
     ${lmMenuRow('Historial de ventas','Busca ventas y recupera sus recibos',"go('Historial de ventas')")}
-    ${lmMenuRow('Resumen del negocio','Ventas de hoy, stock y utilidad estimada',"go('Resumen')")}
+    ${lmMenuRow('Resumen del negocio','Ventas, ganancias y movimiento por producto',"go('Resumen')")}
     ${lmMenuRow('Mi perfil','Cuenta y preferencias',"go('Ajustes')")}
-    ${me().role==='admin'?lmMenuRow('Solicitudes de acceso','Revisar solicitudes de usuarios','openAccessLM()'):''}
-    ${lmMenuRow('Red L&M','Consultar stock y gestionar solicitudes','openNetworkDashboard()')}
   </div>`;
 }
+let lmBalanceDays=30;
 function renderSummary(c){
-  const units=state.inventory.filter(d=>!d.lm_archived).reduce((sum,x)=>sum+num(x.stock),0);
-  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/La_Paz',year:'numeric',month:'2-digit',day:'2-digit'});
-  const today=day.format(new Date());
-  const todaySales=state.sales.filter(s=>!s.lm_voided_at&&s.created_at&&day.format(new Date(s.created_at))===today).reduce((sum,s)=>sum+num(s.total),0);
-  const figures=[['Ventas hoy',money(todaySales),'registradas'],['Stock total',units,'unidades'],['Capital en stock',money(stockValue()),'costo puesto'],['Utilidad potencial',money(potentialProfit()),'a precio unitario']];
-  c.innerHTML=lmBack('Más','Más')+hero('Resumen del negocio',esc(branch()))+`<div class="stats">${figures.map(([label,value,desc])=>`<div class="stat"><span>${label}</span><b>${value}</b><small>${desc}</small></div>`).join('')}</div>`;
+ c.innerHTML=lmBack('Más','Más')+hero('Balance del negocio',esc(branch()))+`<div class="lm-balance-controls" role="group" aria-label="Periodo">${[7,30,90].map(n=>'<button type="button" class="btn secondary" aria-pressed="'+(n===lmBalanceDays)+'" onclick="lmSetBalanceDays('+n+')">'+n+' días</button>').join('')}</div><div id="lmBalanceData" role="status" aria-live="polite"><p class="notice">Cargando movimientos…</p></div>`;
+ void lmLoadBalance(lmBalanceDays);
+}
+function lmSetBalanceDays(n){if([7,30,90].includes(n)){lmBalanceDays=n;renderView();}}
+function lmBalanceDay(date){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/La_Paz',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');}
+async function lmLoadBalance(days){
+ const root=byId('lmBalanceData'),owner=state.user?.id,space=branchId();if(!root||!owner||!space)return;
+ const today=lmBalanceDay(new Date()),last=new Date(today+'T12:00:00Z'),dates=Array.from({length:days},(_,i)=>{const d=new Date(last);d.setUTCDate(d.getUTCDate()-days+1+i);return d.toISOString().slice(0,10);});
+ const from=dates[0]+'T00:00:00-04:00';
+ try{
+  const rows=[];for(let offset=0;;offset+=200){const {data,error}=await db.from('sales').select('id,created_at,total,discount,lm_voided_at,sale_items(product_id,quantity,unit_price,unit_cost,lm_product_label)').eq('branch_id',space).gte('created_at',from).is('lm_voided_at',null).order('created_at').order('id').range(offset,offset+199);if(error)throw error;rows.push(...(data||[]));if((data||[]).length<200)break;if(offset>=9800)throw Error('Periodo demasiado amplio. Elige menos días.');}
+  if(!root.isConnected||owner!==state.user?.id||space!==branchId()||days!==lmBalanceDays)return;
+  const balance=lmComputeBalance(rows,dates),stock=state.inventory.filter(d=>!d.lm_archived).reduce((a,d)=>a+num(d.stock),0);
+  const byProduct=new Map(balance.products.map(p=>[p.id,p]));for(const d of state.inventory.filter(d=>!d.lm_archived)){const p=state.products.find(x=>x.id===d.product_id);if(!p)continue;const entry=byProduct.get(p.id)||{id:p.id,label:[p.name,p.variant].filter(Boolean).join(' · '),qty:0,revenue:0,cost:0,complete:true};entry.stock=num(d.stock);byProduct.set(p.id,entry);}balance.products=[...byProduct.values()].sort((a,b)=>b.revenue-a.revenue||b.stock-a.stock);
+  const cards=[['Ventas',money(balance.revenue)],['Ganancia bruta realizada',balance.complete?money(balance.gain):'Sin costo completo'],['Costo de ventas',balance.complete?money(balance.cost):'Sin costo completo'],['Capital en stock',money(stockValue())],['Utilidad potencial',money(potentialProfit())],['Existencias',stock+' un.']];
+  root.innerHTML='<div class="lm-balance-kpis">'+cards.map(([k,v])=>'<article class="card"><small>'+k+'</small><strong>'+esc(v)+'</strong></article>').join('')+'</div><section class="card lm-balance-chart"><h3>Evolución de ventas</h3>'+lmBalanceGraph(balance.daily,dates)+'<small>Ventas confirmadas por día · Bs · no incluye anulaciones</small></section><section class="card"><h3>Movimiento por producto</h3><div class="lm-balance-products">'+(balance.products.map(p=>'<div class="lm-balance-product"><div><b>'+esc(p.label)+'</b><small>'+p.qty+' vendidos · '+(p.stock??0)+' en stock</small></div><div><b>'+money(p.revenue)+'</b><small>'+(p.complete?'Margen bruto antes de descuentos: '+money(p.revenue-p.cost):'Costo incompleto')+'</small></div></div>').join('')||'<p class="muted">Aún no hay ventas en este periodo.</p>')+'</div><p class="muted">Ganancia bruta = ventas menos costo histórico. No descuenta gastos generales. La utilidad potencial es una estimación del stock actual.</p></section>';
+ }catch(e){if(root.isConnected&&owner===state.user?.id)root.innerHTML='<p class="notice">No se pudo cargar el balance. <button class="btn secondary" onclick="renderView()">Reintentar</button></p>';}
+}
+function lmComputeBalance(rows,dates){
+ const daily=Object.fromEntries(dates.map(d=>[d,0])),products=new Map();let revenue=0,cost=0,complete=true;
+ for(const sale of rows){if(sale.lm_voided_at)continue;const day=lmBalanceDay(new Date(sale.created_at));if(!(day in daily))continue;const total=Number(sale.total);if(!Number.isFinite(total)){complete=false;continue;}revenue+=total;daily[day]+=total;
+ const lines=sale.sale_items||[];if(!lines.length)complete=false;
+ for(const item of lines){const q=Number(item.quantity),price=Number(item.unit_price),unit=item.unit_cost===null?NaN:Number(item.unit_cost),known=Number.isFinite(unit)&&unit>=0&&Number.isFinite(q)&&q>0&&Number.isFinite(price);if(!known)complete=false;const key=item.product_id,label=item.lm_product_label||'Producto',p=products.get(key)||{id:key,label,qty:0,revenue:0,cost:0,complete:true};p.qty+=q;p.revenue+=q*price;if(known){p.cost+=q*unit;cost+=q*unit;}else p.complete=false;products.set(key,p);}
+ }
+ return {revenue,cost,gain:revenue-cost,complete,daily,products:[...products.values()].sort((a,b)=>b.revenue-a.revenue)};
+}
+function lmBalanceGraph(daily,dates){
+ const vals=dates.map(d=>daily[d]||0),max=Math.max(1,...vals),points=vals.map((v,i)=>[12+i*296/Math.max(1,vals.length-1),110-v/max*90]);const line=points.map(p=>p.join(',')).join(' '),area='12,110 '+line+' 308,110';
+ return '<svg role="img" aria-label="Evolución de ventas: máximo '+money(max)+'" viewBox="0 0 320 132" width="100%" xmlns="http://www.w3.org/2000/svg"><path d="M12 20H308 M12 65H308 M12 110H308" stroke="currentColor" opacity=".13"/><polygon points="'+area+'" fill="var(--lm-accent)" opacity=".14"/><polyline points="'+line+'" fill="none" stroke="var(--lm-accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="lm-balance-axis"><span>'+dates[0].slice(5)+'</span><span>'+money(max)+' máx.</span><span>'+dates.at(-1).slice(5)+'</span></div>';
 }
 
 function lmCartIcon(){return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h3l3 13h10l3-9H6"/><circle cx="9" cy="21" r="1.4"/><circle cx="18" cy="21" r="1.4"/></svg>'}
@@ -465,7 +498,7 @@ function renderSales(c,ps){
    return `<div class="cartrow"><div class="lm-cart-product">${p&&primaryImg(p)?`<img src="${esc(primaryImg(p))}" alt="" loading="lazy">`:'<span class="lm-cart-placeholder">📦</span>'}<div><b>${label}</b><small>${esc(p?.variant||'')}</small></div></div><div class="qty"><button type="button" aria-label="Quitar una unidad de ${label}" ${lock} onclick="changeQty('${id}',-1)">−</button> ${q} <button type="button" aria-label="Sumar una unidad de ${label}" ${lock} onclick="changeQty('${id}',1)">+</button></div><b>${line?money(line*q):'Sin precio'}</b></div>`;
  }).join('');
  c.innerHTML=`<div class="lm-sell-head"><h1 id="lmSaleHeading" tabindex="-1">Vender</h1>${state.lastSaleReceipt?'<button type="button" class="lm-last-receipt" onclick="openLastReceipt()">Último recibo</button>':''}</div>
- <div class="grid2 sales-layout lm-sales-view ${state.saleCartOpen?'lm-sale-cart-open':''}"><section class="lm-sell-catalog" aria-label="Productos para vender">${searchBox()}<div class="products" id="lmProductResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;align-items:start">${lmProductResults('sale',ps)}</div></section>
+ <div class="grid2 sales-layout lm-sales-view ${state.saleCartOpen?'lm-sale-cart-open':''}"><section class="lm-sell-catalog" aria-label="Productos para vender">${searchBox()}<div class="products" id="lmProductResults" >${lmProductResults('sale',ps)}</div></section>
  <aside class="card sticky sale-cart" id="lmSaleCart" tabindex="-1" aria-label="Carrito de venta"><div class="lm-cart-head"><h3>${lmCartIcon()} Carrito</h3><button type="button" class="btn secondary lm-cart-back" onclick="lmBackToSaleProducts()">Ver productos</button></div>${cartRows||'<div class="empty compact">Añade productos para empezar.</div>'}
  ${units||pending?`<div class="lm-sale-price-options" role="group" aria-label="Precio de la venta"><button type="button" id="lmRetailPrice" class="btn" aria-pressed="${priceType==='retail'}" ${lock} onclick="lmSetSalePriceType('retail')">Precio unitario</button><button type="button" id="lmWholesalePrice" class="btn" aria-pressed="${priceType==='wholesale'}" ${lock} onclick="lmSetSalePriceType('wholesale')">Precio por mayor</button></div>
  <div class="costline total" aria-live="polite"><span>Total</span><b>${shownTotal}</b></div>
@@ -974,5 +1007,5 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();lmRemovedPhotos=[];if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){window.LMAppearance?.setAccount(state.user?.id||null);if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmOpenColorPalette,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,lmCreateWorkspace,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
