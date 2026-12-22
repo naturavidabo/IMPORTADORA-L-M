@@ -11,7 +11,7 @@
    node.setAttribute('role',error?'alert':'status');
  };
  function form(){
-   if(!el('authBody'))authScreen();
+   if(!el('authBody'))authScreen(true);
    return el('authBody');
  }
  function openCodeEntry(email){
@@ -94,7 +94,9 @@
      if(el('lmRecoveryAgain'))el('lmRecoveryAgain').onclick=openRecovery;
      return;
    }
-   body.innerHTML='<h2>Elige tu contraseña nueva</h2><form id="lmResetForm"><div class="field"><label for="lmNewPassword">Contraseña nueva (mínimo 8 caracteres)</label><input id="lmNewPassword" type="password" autocomplete="new-password" minlength="8" required></div><div class="field"><label for="lmConfirmNewPassword">Repite la contraseña</label><input id="lmConfirmNewPassword" type="password" autocomplete="new-password" minlength="8" required></div><div id="lmResetFeedback" role="status" aria-live="polite"></div><button type="submit" class="btn primary block" id="lmResetApply">Guardar contraseña</button><button type="button" class="btn secondary block" id="lmResetCancel">Cancelar</button></form>';
+   body.innerHTML='<h2>Elige tu contraseña nueva</h2><form id="lmResetForm"><div class="field"><label for="lmNewPassword">Contraseña nueva (mínimo 8 caracteres)</label><div id="lmRecoveryPasswordField"></div></div><div class="field"><label for="lmConfirmNewPassword">Repite la contraseña</label><div id="lmRecoveryConfirmField"></div></div><div id="lmResetFeedback" role="status" aria-live="polite"></div><button type="submit" class="btn primary block" id="lmResetApply">Guardar contraseña</button><button type="button" class="btn secondary block" id="lmResetCancel">Cancelar</button></form>';
+   el('lmRecoveryPasswordField').innerHTML=lmPasswordField('lmNewPassword','new-password',true);
+   el('lmRecoveryConfirmField').innerHTML=lmPasswordField('lmConfirmNewPassword','new-password',true);
    el('lmResetCancel').onclick=()=>{void finish(false)};
    el('lmResetForm').onsubmit=async e=>{
      e.preventDefault();
