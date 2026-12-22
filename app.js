@@ -852,11 +852,17 @@ function renderSettings(c){
   c.innerHTML=lmBack('Más','Más')+hero('Mi perfil',esc(me().display_name))+`<div class="card lm-profile-card">
     <div class="costline"><span>Correo</span><b>${esc(state.user.email||'')}</b></div>
     <div class="costline"><span>Rol</span><b>${esc(me().role)}</b></div>
-    <div class="costline"><span>Sucursal</span><b>${esc(branch())}</b></div>
+    <form id="lmBusinessNameForm" class="field"><label for="lmBusinessName">Nombre comercial</label><input id="lmBusinessName" maxlength="100" required value="${esc(branch())}"><button class="btn secondary" type="submit">Guardar nombre</button></form>
     <div class="heroActions"><button class="btn secondary" onclick="logout()">Cerrar sesión</button></div>
   </div>
   <section class="card"><h2>Apariencia</h2><p class="muted">Personaliza tu espacio. El tema se guarda para tu cuenta en este dispositivo.</p><div id="lmAppearanceOptions"></div></section><details class="lm-ux-details"><summary>Información técnica</summary><p>Versión ${LM_RELEASE}</p><button class="btn secondary" onclick="loadAll().then(renderView)">Sincronizar ahora</button></details>`;
   window.LMAppearance?.render(byId("lmAppearanceOptions"));
+  byId('lmBusinessNameForm').addEventListener('submit',async e=>{
+   e.preventDefault();const owner=state.user?.id,space=branchId(),form=e.currentTarget,button=form.querySelector('button'),name=byId('lmBusinessName').value.trim();
+   if(!owner||!space||!name||button.disabled)return;button.disabled=true;
+   try{const {error}=await db.rpc('lm_rename_workspace',{p_name:name});if(error)throw error;if(owner!==state.user?.id||space!==branchId())return;await loadProfile();if(owner===state.user?.id&&space===branchId()){toast('Nombre comercial actualizado');shell();}}
+   catch{if(form.isConnected)toast('No se pudo guardar el nombre','error')}finally{button.disabled=false}
+  });
 }
 
 function lmPricingFigure(base,expense,price){
