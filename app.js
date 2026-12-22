@@ -1,5 +1,5 @@
 const CFG=window.LM_CONFIG||{};
-const LM_RELEASE='1.6.26';
+const LM_RELEASE='1.6.27';
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
 const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
@@ -264,7 +264,7 @@ function lmVariantCard(group,mode){
  const img=photo?`<img src="${esc(primaryImg(photo))}" alt="${esc(p.name)} · ${esc(photo.variant||'')}" style="display:block;width:100%;height:100%;object-fit:contain">`:'<span aria-label="Sin foto" style="font-size:3rem">📦</span>';
  const selectedTotal=group.reduce((sum,v)=>sum+Number(state.cart[v.id]||0),0);
  const photoAction=!sale&&mode==='edit'?`<button type="button" class="btn secondary" onclick="lmOpenModelEditor('${esc(photoTarget.id)}')">Editar ficha</button>`:'';
- return `<article class="lm-model-card card" style="display:grid;gap:10px;padding:12px;min-width:0;border-radius:16px;align-content:start"><div style="display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:400px;background:#f6f1e8;border-radius:12px;overflow:hidden">${img}</div><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small>${photo&&group.length>1?'<br><small>Foto de referencia: '+esc(photo.variant||'')+'</small>':''}</div><div style="text-align:right;font-weight:800;font-size:1.3rem">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<button type="button" class="btn secondary" onclick="lmArchiveModel('${esc(p.id)}')">Eliminar de Inventario</button>`:''}</div></article>`;
+ return `<article class="lm-model-card card" style="display:grid;gap:10px;padding:12px;min-width:0;border-radius:16px;align-content:start"><div style="display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:400px;background:#f6f1e8;border-radius:12px;overflow:hidden">${img}</div><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><b>${esc(p.name)}</b><br><small>${quantity>0?quantity+' disponibles':lmStockBadge(0)}</small>${photo&&group.length>1?'<br><small>Foto de referencia: '+esc(photo.variant||'')+'</small>':''}</div><div style="text-align:right;font-weight:800;font-size:1.3rem">${same?(prices[0]?money(prices[0]):'Sin precio'):'Por color'}</div></div>${selectedTotal&&sale?`<small style="font-weight:700">${selectedTotal} seleccionada(s)</small>`:''}${photoAction}<div style="display:grid;gap:6px">${buttons}${mayAdd?`<button type="button" class="btn secondary" onclick="lmChooseModelRemoval('${esc(p.id)}')">Eliminar de Inventario</button>`:''}</div></article>`;
 }
 function lmModelGrid(list){if(list)list.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 280px),1fr));gap:14px;align-items:start';}
 function lmModelMembers(id){
@@ -272,15 +272,40 @@ function lmModelMembers(id){
  return state.products.filter(v=>lmVariantKey(v)===lmVariantKey(anchor)&&state.inventory.some(d=>d.product_id===v.id&&!d.lm_archived));
 }
 function lmOpenNewVariant(id){lmOpenModelEditor(id);const check=byId('lmMultiColor');if(check){check.checked=true;lmToggleColorForm();lmAddColorRow();}}
+function lmChooseModelRemoval(id){
+ const group=lmModelMembers(id);if(!group.length)return;const n=group.reduce((a,p)=>a+num(inv(branch(),p.id).stock),0);
+ byId('modal').innerHTML=`<div class="modalback"><div class="modal" role="dialog" aria-modal="true"><div class="modalhead"><h3>Retirar ficha de Inventario</h3><button class="close" onclick="closeModal()">×</button></div><strong>${esc(group[0].name)}</strong><p>${n} unidades registradas · ${group.length} variante(s)</p><p>Archivar conserva tus datos y permite restaurar la ficha. Eliminar definitivamente borra la ficha, sus cantidades y las referencias de fotos. Si existe historial o la usa otra sucursal, solo se permite archivar.</p><div class="heroActions"><button class="btn primary" onclick="lmArchiveModel('${esc(id)}')">Archivar</button><button class="btn secondary" style="color:#a51f1f!important" onclick="lmDeleteModel('${esc(id)}')">Eliminar definitivamente</button><button class="btn secondary" onclick="closeModal()">Cancelar</button></div></div></div>`;
+}
+async function lmDeleteModel(id){
+ const group=lmModelMembers(id);if(!group.length)return;
+ if(group.some(p=>p.created_by!==state.user?.id))return toast('Solo el propietario puede eliminar definitivamente.','error');
+ const n=group.reduce((a,p)=>a+num(inv(branch(),p.id).stock),0);
+ if(!window.confirm('ELIMINACIÓN DEFINITIVA de '+group[0].name+'. Se borrará la ficha con '+n+' unidades registradas y sus referencias de fotos. No se puede deshacer. ¿Confirmas?'))return;
+ const {data,error}=await db.rpc('lm_delete_model_permanently',{p_branch_id:branchId(),p_ids:group.map(p=>p.id)});
+ if(error||Number(data)!==group.length)return toast(error?.message||'No se pudo eliminar definitivamente.','error');
+ group.forEach(p=>delete state.cart[p.id]);closeModal(true);await Promise.all([loadProducts(),loadInventory(),loadImages()]);renderView();toast('Ficha eliminada definitivamente.');
+}
+function lmOpenArchived(){
+ const archived=state.products.filter(p=>state.inventory.some(d=>d.product_id===p.id&&d.lm_archived)),groups=lmVariantGroups(archived);
+ byId('modal').innerHTML=`<div class="modalback"><div class="modal"><div class="modalhead"><h3>Fichas archivadas</h3><button class="close" onclick="closeModal()">×</button></div>${groups.map(g=>`<div class="card"><b>${esc(g[0].name)}</b><p>${g.map(p=>esc(p.variant||'Estándar')+': '+num(inv(branch(),p.id).stock)).join(' · ')}</p><button class="btn secondary" onclick="lmRestoreModel('${esc(g[0].id)}')">Restaurar ficha</button></div>`).join('')||'<p>No hay fichas archivadas.</p>'}</div></div>`;
+}
+async function lmRestoreModel(id){
+ const anchor=state.products.find(p=>p.id===id);if(!anchor)return;
+ const ids=state.products.filter(p=>lmVariantKey(p)===lmVariantKey(anchor)&&state.inventory.some(d=>d.product_id===p.id&&d.lm_archived)).map(p=>p.id);
+ if(!ids.length||!confirm('¿Restaurar ficha con sus existencias?'))return;
+ const {data,error}=await db.from('inventory').update({lm_archived:false,updated_at:new Date().toISOString()}).eq('branch_id',branchId()).in('product_id',ids).eq('lm_archived',true).select('product_id');
+ if(error||data?.length!==ids.length)return toast(error?.message||'No se pudo restaurar.','error');
+ closeModal(true);await loadInventory();renderView();toast('Ficha restaurada');
+}
 async function lmArchiveModel(id){
  const group=lmModelMembers(id);if(!group.length)return;
  if(state.profile?.role!=='admin'&&!group.every(p=>p.created_by===state.user?.id))return toast('Sin permiso para retirar esta ficha','error');
- if(group.some(p=>num(inv(branch(),p.id).stock)>0))return toast('La ficha tiene unidades disponibles. Corrige el stock a cero antes de retirarla.','error');
- if(!window.confirm('¿Retirar '+group[0].name+' de tu inventario? Se conservarán las ventas y el historial.'))return;
+ const units=group.reduce((a,p)=>a+num(inv(branch(),p.id).stock),0);
+ if(!window.confirm('¿Archivar '+group[0].name+'? Se conservarán '+units+' unidades, las fotos y el historial. No estará disponible para vender hasta restaurarla.'))return;
  const ids=group.map(p=>p.id),{data,error}=await db.rpc('lm_archive_model',{p_branch_id:branchId(),p_ids:ids});
  await loadInventory();renderView();
  if(error||Number(data)!==ids.length)return toast(error?.message||'La ficha cambió, revisa el stock.','error');
- ids.forEach(id=>delete state.cart[id]);toast('Ficha retirada del inventario');
+ ids.forEach(id=>delete state.cart[id]);closeModal(true);toast('Ficha archivada');
 }
 function lmOpenModelEditor(id){
  const group=lmModelMembers(id),p=group.find(v=>v.id===id);if(!p)return;
@@ -401,7 +426,7 @@ function renderView(){
   switch(state.view){
     case 'Ventas': return renderSales(c,activeProducts());
     case 'Inventario':
-      c.innerHTML=hero('Inventario','',`<button class="btn primary" onclick="openProduct()">Nuevo producto</button>`)
+      c.innerHTML=hero('Inventario','',`<button class="btn primary" onclick="openProduct()">Nuevo producto</button><button class="btn secondary" onclick="lmOpenArchived()">Archivados</button>`)
         +`<div class="lm-menu-grid">${lmMenuRow('Compras e importaciones','Nuevos lotes e historial',"go('Importaciones')")}${lmMenuRow('Catálogo PDF','Seleccionar productos y compartir',"go('Catálogo')")}</div>`
         +searchBox()+`<div class="products" id="lmProductResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;align-items:start">${lmProductResults('edit')}</div>`;return;
     case 'Importaciones': return renderImports(c);
@@ -898,5 +923,5 @@ async function lmSaveSelectedProductPhotos(productId,button,status){
 function closeModal(force=false){if(!force&&byId('lmSaveProduct')?.disabled)return;lmReleasePhotoPreviews();if(byId('modal'))byId('modal').innerHTML='';state.modal=''}
 
 function render(){if(window.LM_RECOVERY?.active&&window.lmRecoveryRender)return window.lmRecoveryRender();if(!state.user)return authScreen();if(!state.profile)return profileSetup();shell()}
-Object.assign(window,{state,inv,branch,imgs,go,renderView,lmSavePhotosOnly,lmOpenModelEditor,lmArchiveModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
+Object.assign(window,{state,inv,branch,imgs,go,renderView,lmSavePhotosOnly,lmOpenModelEditor,lmArchiveModel,lmChooseModelRemoval,lmDeleteModel,lmOpenArchived,lmRestoreModel,lmRemovePhoto,lmOpenNewVariant,lmAddColorRow,lmToggleColorForm,lmToggleWholesale,lmUpdateProductSearch,lmJumpToCart,lmReviewImport,lmEditLotExpenses,lmSaveLotExpenses,lmOpenHistoricalReceipt,lmFilterSalesHistory,lmConfirmVoidSale,showLogin,showSignup,signIn,signUp,lmReloadSignupCities,logout,saveProfile,requestAccessLM,openAccessLM,openProduct,saveProduct,lmPreviewPricing,closeModal,addCart,changeQty,completeSale,openLastReceipt,openImport,saveImport,openImportItem,saveImportItem,receiveImport,openPurchaseReport,toggleCatalog,loadAll});
 init();
