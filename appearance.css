@@ -95,3 +95,13 @@ html[data-lm-theme] #content:has(.lm-cart-dock){padding-bottom:calc(190px + env(
 .lm-balance-product>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
 @supports (backdrop-filter:blur(14px)){html[data-lm-theme] .lm-cart-dock .btn{background:linear-gradient(145deg,var(--lm-action),var(--lm-action-hover))!important;backdrop-filter:blur(14px)}}
 @media(prefers-reduced-motion:no-preference){.lm-cart-dock{animation:lmPremiumIn .18s ease-out}@keyframes lmPremiumIn{from{opacity:.2;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}}
+
+/* Installation card in document flow: never overlaps the floating cart. */
+.lm-install-banner[hidden],.lm-install-help[hidden]{display:none!important}
+.lm-install-banner{max-width:690px;margin:10px auto 4px;width:calc(100% - 24px);padding:12px;border-radius:24px;border:1px solid var(--lm-line,#d8dce3);background:var(--lm-paper,#fff);color:var(--lm-ink,#172033);box-shadow:0 7px 25px #12223b12}
+.lm-install-main{display:flex;align-items:center;gap:11px}.lm-install-icon{flex:0 0 48px;border-radius:14px;object-fit:contain}
+.lm-install-copy{flex:1;min-width:0;display:grid;gap:4px}.lm-install-copy strong{font-size:15px;line-height:1.25}.lm-install-copy small{font-size:12px;color:var(--lm-muted,#5c687b);line-height:1.4}
+.lm-install-close{flex:0 0 44px;height:44px;border:0;border-radius:50%;background:var(--lm-neutral,#eef1f4);color:var(--lm-ink,#172033);font-size:23px;cursor:pointer}
+.lm-install-actions{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}.lm-install-actions button{flex:1;min-height:44px;padding:8px 12px;border:0;border-radius:999px;font-weight:700;font-size:13px;cursor:pointer}
+.lm-install-primary{background:var(--lm-action,#34485f);color:var(--lm-action-ink,#fff)}.lm-install-secondary{background:var(--lm-neutral,#eef1f4);color:var(--lm-ink,#172033)}
+.lm-install-help{padding:12px;border-radius:15px;background:var(--lm-neutral,#eef1f4);font-size:13px;line-height:1.5;margin:10px 0 0}.lm-install-status:not(:empty){display:block;font-size:12px;margin-top:8px}
