@@ -44,7 +44,7 @@
   const status=get('lmInstallShareStatus');
   try{
    if(typeof navigator.share==='function'){await navigator.share({title:'Importadora L&M',text:'Accede a tu espacio comercial',url:url.href});return;}
-   if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);if(status)status.textContent='Enlace copiado.';else window.toast?.('Enlace copiado');return;}
+   if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);if(status&&!get('lmInstallBanner')?.hidden)status.textContent='Enlace copiado.';else if(typeof window.toast==='function')window.toast('Enlace copiado');else window.alert('Enlace copiado.');return;}
   }catch(e){if(e?.name==='AbortError')return;}
   window.prompt('Copia este enlace para compartir la aplicación:',url.href);
  }
