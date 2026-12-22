@@ -167,3 +167,40 @@ html,body,.authWrap{background:linear-gradient(180deg,#fff8e9,#f6e7cb)!important
 .btn.secondary,.miniBtn,.netButton{background:#f6e8c9!important;border-color:#d9bb76!important;color:#493718!important}
 .btn.primary{background:#e5be64!important;color:#322715!important}
 .lm-variant-qty{border-color:#e1cda5}
+/* L&M 1.6.28 · interruptores y paleta de colores */
+.lm-switch-row{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 10px;margin:10px 0;border:1px solid #e5d4ad;background:#fffaf0;border-radius:12px;cursor:pointer}
+.lm-switch-row small{display:block;color:#65563f;font-size:.78rem}
+.lm-switch-row input{position:absolute;right:12px;opacity:0;width:50px;height:32px;cursor:pointer}
+.lm-toggle-track{width:48px;height:28px;border-radius:999px;background:#c4beb2;flex:0 0 auto;position:relative;transition:background .18s}
+.lm-toggle-track::after{content:"";width:22px;height:22px;background:white;border-radius:50%;position:absolute;top:3px;left:3px;box-shadow:0 1px 4px #433c2d40;transition:transform .18s}
+.lm-switch-row input:checked+.lm-toggle-track{background:#b88b36}
+.lm-switch-row input:checked+.lm-toggle-track::after{transform:translateX(20px)}
+.lm-switch-row input:focus-visible+.lm-toggle-track{outline:3px solid #8b6623;outline-offset:3px}
+.lm-palette{background:#fffdf8;border:1px solid #dfca9f;border-radius:14px;padding:10px;margin:8px 0}
+.lm-palette-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-top:8px}
+.lm-palette-grid .lm-color-option{display:grid;place-items:center;gap:5px;padding:8px 4px;min-height:62px;font-size:.8rem}
+.lm-color-entry input[type=number]{width:100%;min-width:0}
+
+/* L&M 1.6.28 · venta móvil sin controles superpuestos y recibo digital */
+@media(max-width:760px){
+ #content:has(.lm-cart-dock){padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))!important}
+ .lm-cart-dock{position:static!important;display:block!important;margin:14px 0 6px;inset:auto!important;z-index:auto!important}
+ .lm-cart-dock .btn{min-height:54px}
+}
+.lm-cart-head h3{display:flex;align-items:center;gap:8px}
+.sale-cart h3:before{display:none!important;content:none!important}
+.lm-cart-product{display:flex;gap:8px;align-items:center;min-width:0}
+.lm-cart-product img,.lm-cart-placeholder{width:48px;height:48px;border-radius:8px;object-fit:contain;background:#fffaf0;flex:0 0 48px;display:grid;place-items:center}
+.lm-digital-receipt{padding:18px 14px;background:white;color:#352d23;border:1px solid #e4d6bb;border-radius:14px;margin:6px 0 14px}
+.lm-receipt-logo{display:grid;place-items:center;width:50px;height:50px;margin:0 auto 8px;border-radius:12px;background:#f1dca8;font-weight:850;font-size:19px}
+.lm-digital-receipt header{text-align:center;padding:0 0 12px;border-bottom:1px dashed #d4c5a6}
+.lm-digital-receipt h2{font-size:18px;margin:0 0 4px}
+.lm-digital-receipt small,.lm-receipt-meta{color:#675a46;font-size:12px}
+.lm-receipt-meta{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px 0;text-align:left}
+.lm-receipt-lines{border-top:1px dashed #d4c5a6}
+.lm-receipt-line{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px solid #efe9dd}
+.lm-receipt-line small{display:block;margin-top:4px}
+.lm-receipt-line strong{white-space:nowrap}
+.lm-receipt-total{display:flex;justify-content:space-between;align-items:center;padding:12px;background:#f4e6bf;border-radius:10px;margin-top:12px}
+.lm-receipt-total strong{font-size:23px}
+.lm-digital-receipt footer{text-align:center;font-size:11px;color:#71654f;margin-top:12px}
