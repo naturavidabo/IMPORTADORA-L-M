@@ -1,5 +1,5 @@
 const CFG=window.LM_CONFIG||{};
-const LM_RELEASE='1.6.32';
+const LM_RELEASE='1.6.33';
 const db=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_PUBLISHABLE_KEY);
 const state={session:null,user:null,profile:null,branches:[],products:[],inventory:[],images:[],sales:[],imports:[],importItems:[],view:'Ventas',search:'',cart:{},modal:'',salePriceType:'retail',saleCustomer:'',saleBusy:false,saleCartOpen:false,saleProductsUnavailable:false,lotHistory:false,lotRemaining:{},lotBusy:false,catalogPriceMode:'retail',lastSaleReceipt:null};
 const app=document.getElementById('app');
@@ -459,6 +459,8 @@ function renderMore(c){
  ${lmPremiumMenu('◎','Mi perfil','Datos comerciales',"go('Ajustes')")}
  ${lmPremiumMenu('◉','Apariencia','Elige tu estilo',"go('Apariencia')")}
  ${lmPremiumMenu('◇','Cuenta y seguridad','Contraseña y sesión',"go('Seguridad')")}
+ ${window.LMInstall?.isInstalled()?'':lmPremiumMenu('↓','Instalar aplicación','Acceso directo desde tu pantalla de inicio',"window.LMInstall?.show()")}
+ ${lmPremiumMenu('↗','Compartir aplicación','Envía el enlace a otra persona',"window.LMInstall?.share()")}
  </div>`;
 }
 function renderAppearance(c){c.innerHTML=lmBack('Más','Más')+hero('Apariencia','Elige tu estilo')+'<section class="card"><p class="muted">Preferencia de esta cuenta en este dispositivo.</p><div id="lmAppearanceOptions"></div></section>';window.LMAppearance?.render(byId('lmAppearanceOptions'));}
