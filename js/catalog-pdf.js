@@ -3,15 +3,22 @@ let lmCatalogBusy=false;
 const lmPdfMoney=n=>'Bs '+Number(n).toFixed(2);
 function lmCatalogRows(mode){
   if(!branchId())return [];
-  return state.products.flatMap(p=>{
+  const byGroup=new Map();
+  for(const p of state.products){
     const d=state.inventory.find(i=>i.product_id===p.id&&i.branch_id===branchId());
-    if(!d||d.catalog_included===false||Number(d.stock)<=0||p.catalog_visible===false)return [];
+    if(!d||d.catalog_included===false||Number(d.stock)<=0||p.catalog_visible===false)continue;
     const price=Number(mode==='wholesale'?d.wholesale_price:d.price);
-    if(mode!=='none'&&price<=0)return [];
-    return [{name:p.name,variant:p.variant,category:p.category,sku:p.code,brand:p.brand,model:p.model,
-      description:p.description,specs:d.lm_specs,contents:d.lm_contents,differences:d.lm_differences,
-      photos:imgs(p.id).slice(0,3),price:mode==='none'?null:price,minimum:mode==='wholesale'?Number(d.lm_wholesale_min||1):null}];
-  });
+    if(mode!=='none'&&price<=0)continue;
+    const description=[p.description,d.lm_specs,d.lm_contents,d.lm_differences].map(v=>typeof v==='string'?v.trim():'').filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join('\n\n');
+    const key=JSON.stringify([lmVariantKey(p),mode==='none'?null:price,mode==='wholesale'?Number(d.lm_wholesale_min||1):null]);
+    const photos=imgs(p.id).slice(0,3);
+    if(!byGroup.has(key))byGroup.set(key,{name:p.name,variant:[],description:[],photos:[],price:mode==='none'?null:price,minimum:mode==='wholesale'?Number(d.lm_wholesale_min||1):null,brand:p.brand,model:p.model,category:p.category});
+    const g=byGroup.get(key),color=p.variant||'Estándar';
+    if(!g.variant.includes(color))g.variant.push(color);
+    if(description&&!g.description.some(v=>v.text===description))g.description.push({color,text:description});
+    if(!g.photos.length&&photos.length){g.photos=photos;g.photoVariant=color;}
+  }
+  return [...byGroup.values()].map(g=>({...g,variant:g.variant.join(' · '),description:g.description.length===1?g.description[0].text:g.description.map(v=>v.color+':\n'+v.text).join('\n\n')}));
 }
 async function lmCatalogImage(src){
   try{
@@ -54,7 +61,8 @@ async function buildCatalogPDF(){
     }
     function section(label,value){
       if(!value)return;
-      const lines=doc.splitTextToSize(String(value),w-76);
+      doc.setFont('helvetica','normal');doc.setFontSize(10.5);
+      const lines=String(value).replace(/\r\n?/g,'\n').split('\n').flatMap(line=>line?doc.splitTextToSize(line,w-76):['']);
       if(y+18>h-50)header();
       doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(label,38,y);y+=17;
       for(const line of lines){
@@ -73,21 +81,19 @@ async function buildCatalogPDF(){
         doc.addImage(im.data,'JPEG',x+(boxW-dw)/2,top+(boxH-dh)/2,dw,dh,undefined,'FAST');
       };
       if(usable.length){
-        doc.setFillColor(249,248,244);doc.roundedRect(38,y,w-76,235,8,8,'F');
-        photo(usable[0],50,y+8,w-100,219);y+=245;
+        doc.setFillColor(249,248,244);doc.roundedRect(38,y,w-76,340,8,8,'F');
+        photo(usable[0],50,y+8,w-100,324);y+=363;
         if(usable.length>1){const box=(w-88)/2;usable.slice(1,3).forEach((im,i)=>photo(im,38+i*(box+12),y,box,76));y+=90}
       }
       doc.setFont('helvetica','bold');doc.setFontSize(18);
       for(const line of doc.splitTextToSize(String(p.name||'Producto').slice(0,140),w-76)){
         if(y>h-50)header();doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(line,38,y);y+=22;
       }
-      section('Presentación',p.variant||'Estándar');
-      section('Identificación',[p.sku,p.brand,p.model,p.category].filter(Boolean).join(' · '));
-      section('Descripción',p.description);
-      section('Características',p.specs);
-      section('Qué incluye',p.contents);
-      section('Diferencia frente a otras presentaciones',p.differences);
+      section('Colores disponibles',p.variant||'Estándar');
+      if(p.photoVariant&&p.variant.includes(' · '))section('Foto de referencia',p.photoVariant);
       if(p.price!==null)section(mode==='wholesale'?'Precio mayorista':'Precio al detalle',lmPdfMoney(p.price)+(p.minimum?' por unidad · mínimo '+p.minimum+' unidades':' por unidad'));
+      if(p.brand)section('Marca',p.brand);
+      section('Descripción',p.description);
     }
     if(omitted)toast('Se generó el catálogo sin '+omitted+' foto(s) que no cargaron.','error');
     return {blob:doc.output('blob'),name:'Catalogo-LM-'+new Date().toISOString().slice(0,10)+'.pdf'};
